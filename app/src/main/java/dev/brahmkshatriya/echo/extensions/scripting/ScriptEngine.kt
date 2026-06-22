@@ -10,6 +10,7 @@ import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,13 +21,14 @@ import kotlin.coroutines.resume
 
 /**
  * 基于 WebView 的 JavaScript 脚本执行引擎
- * WebView 在主线程创建，evaluateJavascript 使用主线程 Handler 调度
+ * 使用 withContext(Dispatchers.Main) 确保 WebView 在主线程创建，
+ * onPageFinished 回调确保 JS 环境就绪后返回
  */
 class ScriptEngine(private val context: Context) {
 
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var initialized = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -35,45 +37,62 @@ class ScriptEngine(private val context: Context) {
 
     /**
      * 初始化引擎，在主线程创建 WebView 并加载脚本
-     * 使用 suspendCancellableCoroutine 等待 onPageFinished，
-     * 确保 JS 执行环境就绪后再返回
+     * 等待 onPageFinished 确保 JS 环境就绪，超时后销毁 WebView 以防泄漏
      */
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun init(script: String) {
         if (initialized) return
 
-        suspendCancellableCoroutine<Unit> { cont ->
-            mainHandler.post {
-                val wv = WebView(context.applicationContext).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowContentAccess = false
-                    settings.allowFileAccess = false
-                    addJavascriptInterface(ScriptBridge(), "EchoBridge")
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            super.onPageFinished(view, url)
-                            webView = this@apply
-                            initialized = true
-                            if (!cont.isCancelled) cont.resume(Unit)
+        withContext(Dispatchers.Main) {
+            if (initialized) return@withContext
+
+            val wv = WebView(context.applicationContext)
+            try {
+                withTimeout(INIT_TIMEOUT_MS) {
+                    suspendCancellableCoroutine<Unit> { cont ->
+                        // 超时或取消时销毁 WebView 防泄漏
+                        cont.invokeOnCancellation {
+                            wv.destroy()
                         }
+                        wv.apply {
+                            settings.javaScriptEnabled = true
+                            settings.allowContentAccess = false
+                            settings.allowFileAccess = false
+                            addJavascriptInterface(ScriptBridge(), "EchoBridge")
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    // onPageFinished 可能多次回调，只处理第一次
+                                    if (!cont.isActive) return
+                                    webView = this@apply
+                                    initialized = true
+                                    cont.resume(Unit)
+                                }
+                            }
+                        }
+                        val html = buildHtml(script)
+                        wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                     }
                 }
-                val html = buildHtml(script)
-                wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            } catch (e: Exception) {
+                wv.destroy()
+                throw e
             }
         }
     }
 
     /**
-     * 在主线程调用 JS 函数
+     * 在主线程调用 JS 函数，带超时防止永久挂起
      */
     suspend fun callFunction(functionName: String, argJson: String? = null): String? {
         if (!initialized) throw IllegalStateException("ScriptEngine not initialized")
+        // 转义函数名防止 JS 注入
+        val safeName = functionName.replace("'", "\\'")
 
         return suspendCancellableCoroutine { cont ->
             mainHandler.post {
                 val wv = webView ?: run {
-                    cont.resume(null)
+                    if (cont.isActive) cont.resume(null)
                     return@post
                 }
                 val escapedArg = argJson?.let {
@@ -85,12 +104,12 @@ class ScriptEngine(private val context: Context) {
                         .replace("\u2029", "\\u2029")
                 }
                 val js = if (escapedArg != null) {
-                    "__echoCall__('$functionName', '$escapedArg')"
+                    "__echoCall__('$safeName', '$escapedArg')"
                 } else {
-                    "__echoCall__('$functionName')"
+                    "__echoCall__('$safeName')"
                 }
                 wv.evaluateJavascript(js) { result ->
-                    if (cont.isCancelled) return@evaluateJavascript
+                    if (!cont.isActive) return@evaluateJavascript
                     if (result == "null") {
                         cont.resume(null)
                         return@evaluateJavascript
@@ -109,9 +128,10 @@ class ScriptEngine(private val context: Context) {
     }
 
     /**
-     * 销毁引擎
+     * 销毁引擎，重置状态以便重新初始化
      */
     fun destroy() {
+        initialized = false
         mainHandler.post {
             webView?.destroy()
             webView = null
@@ -162,11 +182,17 @@ class ScriptEngine(private val context: Context) {
     }
 
     companion object {
+        private const val INIT_TIMEOUT_MS = 15_000L // 初始化超时 15 秒
+
         private fun buildHtml(script: String): String {
             val escapedScript = script
                 .replace("\\", "\\\\")
                 .replace("`", "\\`")
                 .replace("\$", "\\$")
+                // 转义 </script> 防止提前关闭 script 标签
+                .replace("</script>", "<\\/script>")
+                .replace("</Script>", "<\\/Script>")
+                .replace("</SCRIPT>", "<\\/SCRIPT>")
 
             return """
 <!DOCTYPE html>

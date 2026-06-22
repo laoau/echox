@@ -94,18 +94,19 @@ function loadSearchFeed(query) {
 }
 
 // === 加载 Track (必需) ===
-function loadTrack(trackJson, isDownload) {
-  // 接收 track 的 JSON 表示, 返回补全后的 track
-  return trackJson;
+function loadTrack(trackObj) {
+  // trackObj 包含 track 所有字段 + isDownload 布尔值
+  // 返回 track 的 JSON 字符串
+  return json.stringify(trackObj);
 }
 
 // === 加载媒体流 (必需) ===
-function loadStreamableMedia(streamableJson, isDownload) {
-  var s = json.parse(streamableJson);
+function loadStreamableMedia(streamableObj) {
+  // streamableObj 包含 streamable 所有字段 + isDownload 布尔值
   // 返回媒体 JSON
   return json.stringify({
     type: "server",
-    sources: [{ id: s.id, url: s.id, quality: 0, type: "Progressive" }],
+    sources: [{ id: streamableObj.id, url: streamableObj.id, quality: 0, type: "Progressive" }],
     merged: false
   });
 }

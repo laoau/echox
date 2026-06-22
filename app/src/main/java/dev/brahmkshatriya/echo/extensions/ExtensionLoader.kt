@@ -75,7 +75,7 @@ class ExtensionLoader(
 
     val unified = lazy { UnifiedExtension(app, cache) }
     val fileIgnoreFlow = MutableSharedFlow<File?>()
-    val scriptRepository = ScriptRepository(app.context)
+    val scriptRepository = ScriptRepository(app.context, scope)
     private val repository = CombinedRepository(
         scope, app.context, fileIgnoreFlow, parser,
         UnifiedExtension.metadata to unified,

@@ -3,6 +3,7 @@ package dev.brahmkshatriya.echo.ui.extensions.scripting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.brahmkshatriya.echo.extensions.ExtensionLoader
+import dev.brahmkshatriya.echo.extensions.scripting.ScriptMetadata
 import dev.brahmkshatriya.echo.extensions.scripting.ScriptRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,7 @@ class ScriptViewModel(
             val files = scriptRepository.listScripts()
             val infos = files.mapNotNull { fileName ->
                 val content = scriptRepository.readScript(fileName) ?: return@mapNotNull null
-                val meta = dev.brahmkshatriya.echo.extensions.scripting.ScriptMetadata.fromScript(content, fileName)
+                val meta = ScriptMetadata.fromScript(content, fileName)
                 if (meta == null) ScriptFileInfo(fileName, fileName.removeSuffix(".js"), fileName.removeSuffix(".js"))
                 else ScriptFileInfo(fileName, meta.id, meta.name)
             }
@@ -65,11 +66,9 @@ class ScriptViewModel(
         }
     }
 
-    fun deleteScript(fileName: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            scriptRepository.deleteScript(fileName)
-            refreshList()
-        }
+    suspend fun deleteScript(fileName: String) {
+        scriptRepository.deleteScript(fileName)
+        refreshList()
     }
 
     fun loadScript(fileName: String) {

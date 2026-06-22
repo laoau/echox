@@ -4,18 +4,19 @@ import android.content.Context
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.models.*
 import dev.brahmkshatriya.echo.extensions.repo.ExtensionRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * 脚本扩展仓库，管理 scripts/ 目录下的 .js 脚本
  */
-class ScriptRepository(context: Context) : ExtensionRepository {
+class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepository {
 
     private val scriptsDir = File(context.filesDir, "scripts").apply { mkdirs() }
     private val appContext = context.applicationContext
@@ -23,12 +24,18 @@ class ScriptRepository(context: Context) : ExtensionRepository {
     private val _flow = MutableStateFlow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?>(null)
     override val flow: Flow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?> = _flow.asStateFlow()
 
+    init {
+        // 使用 scope 异步初始化，不阻塞构造线程
+        scope.launch(Dispatchers.IO) { refresh() }
+    }
+
     override suspend fun loadExtensions(): List<Result<Pair<Metadata, Lazy<ExtensionClient>>>> {
         return scanScripts()
     }
 
     /**
      * 扫描 scripts 目录加载所有脚本
+     * 引擎在首次使用时才会初始化（通过 ScriptExtension 惰性初始化），不会阻塞主线程
      */
     private suspend fun scanScripts(): List<Result<Pair<Metadata, Lazy<ExtensionClient>>>> {
         return withContext(Dispatchers.IO) {
@@ -57,10 +64,11 @@ class ScriptRepository(context: Context) : ExtensionRepository {
                     }
                 )
 
+                // 不在 lazy 中初始化引擎，避免 runBlocking 阻塞线程
+                // ScriptExtension 内部会在首次调用时异步初始化引擎
+                val scriptContent = content
                 Result.success(metadata to lazy {
-                    val engine = ScriptEngine(appContext)
-                    runBlocking(Dispatchers.Main) { engine.init(content) }
-                    ScriptExtension(scriptMeta, engine)
+                    ScriptExtension(scriptMeta, scriptContent, appContext)
                 })
             }
         }
@@ -114,7 +122,9 @@ class ScriptRepository(context: Context) : ExtensionRepository {
     }
 
     suspend fun scriptExists(id: String): Boolean {
-        return File(scriptsDir, "${id}.js").exists()
+        return withContext(Dispatchers.IO) {
+            File(scriptsDir, "${id}.js").exists()
+        }
     }
 
     suspend fun refresh() {

@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extensions.scripting
 
+import android.content.Context
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
@@ -9,17 +10,48 @@ import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeedData
 import dev.brahmkshatriya.echo.common.settings.Setting
 import dev.brahmkshatriya.echo.common.settings.Settings
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * 将 JS 脚本适配为 ExtensionClient 的包装类
+ * 引擎在首次调用时惰性初始化，避免阻塞主线程
  */
 class ScriptExtension(
     val scriptMeta: ScriptMetadata,
-    private val engine: ScriptEngine
+    private val scriptContent: String,
+    private val context: Context
 ) : ExtensionClient, HomeFeedClient, TrackClient {
+
+    private var engine: ScriptEngine? = null
+    private var engineInitError: Throwable? = null
+    private val initMutex = Mutex()
+
+    /**
+     * 确保引擎已初始化，在首次调用时异步创建 WebView 并加载脚本
+     */
+    private suspend fun ensureInitialized(): ScriptEngine {
+        engine?.let { return it }
+        engineInitError?.let { throw it }
+
+        initMutex.withLock {
+            engine?.let { return it }
+            engineInitError?.let { throw it }
+
+            return runCatching {
+                val e = ScriptEngine(context)
+                e.init(scriptContent)
+                engine = e
+                e
+            }.getOrElse { error ->
+                engineInitError = error
+                throw error
+            }
+        }
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -34,17 +66,17 @@ class ScriptExtension(
     override fun setSettings(settings: Settings) {}
 
     override suspend fun onInitialize() {
-        engine.callFunction("onInitialize")
+        ensureInitialized().callFunction("onInitialize")
     }
 
     override suspend fun onExtensionSelected() {
-        engine.callFunction("onExtensionSelected")
+        ensureInitialized().callFunction("onExtensionSelected")
     }
 
     // ==================== HomeFeedClient ====================
 
     override suspend fun loadHomeFeed(): Feed<Shelf> {
-        val result = engine.callFunction("loadHomeFeed") ?: return emptyFeed()
+        val result = ensureInitialized().callFunction("loadHomeFeed") ?: return emptyFeed()
         return parseFeedFromJson(result) ?: emptyFeed()
     }
 
@@ -55,18 +87,25 @@ class ScriptExtension(
         trackObj.put("isDownload", isDownload)
         val trackJson = trackObj.toString()
 
-        val result = engine.callFunction("loadTrack", trackJson) ?: return track
+        val result = ensureInitialized().callFunction("loadTrack", trackJson) ?: return track
         return parseTrackFromJson(result) ?: track
     }
 
     override suspend fun loadStreamableMedia(
         streamable: Streamable, isDownload: Boolean
     ): Streamable.Media {
-        val sJson = runCatching {
+        val sObj = runCatching {
             json.encodeToString(Streamable.serializer(), streamable)
-        }.getOrElse { "{}" }
+        }.getOrElse { "{}" }.let { raw ->
+            // 把 isDownload 合并到 JSON 中传给 JS
+            try {
+                JSONObject(raw).apply { put("isDownload", isDownload) }.toString()
+            } catch (_: Exception) {
+                raw
+            }
+        }
 
-        val result = engine.callFunction("loadStreamableMedia", sJson)
+        val result = ensureInitialized().callFunction("loadStreamableMedia", sObj)
             ?: return simpleServerMedia(streamable)
 
         return parseStreamableMedia(result, streamable) ?: simpleServerMedia(streamable)
@@ -74,7 +113,7 @@ class ScriptExtension(
 
     override suspend fun loadFeed(track: Track): Feed<Shelf>? {
         val trackJson = trackToJsonObject(track).toString()
-        val result = engine.callFunction("loadTrackFeed", trackJson) ?: return null
+        val result = ensureInitialized().callFunction("loadTrackFeed", trackJson) ?: return null
         if (result == "null" || result == "\"null\"") return null
         return parseFeedFromJson(result) ?: emptyFeed()
     }
@@ -82,13 +121,13 @@ class ScriptExtension(
     // ==================== 搜索 ====================
 
     suspend fun loadSearchFeed(query: String): Feed<Shelf>? {
-        val result = engine.callFunction("loadSearchFeed", query) ?: return null
+        val result = ensureInitialized().callFunction("loadSearchFeed", query) ?: return null
         if (result == "null" || result == "\"null\"") return null
         return parseFeedFromJson(result) ?: emptyFeed()
     }
 
-    suspend fun hasSearchFeed(): Boolean = engine.hasFunction("loadSearchFeed")
-    suspend fun hasTrackFeed(): Boolean = engine.hasFunction("loadTrackFeed")
+    suspend fun hasSearchFeed(): Boolean = ensureInitialized().hasFunction("loadSearchFeed")
+    suspend fun hasTrackFeed(): Boolean = ensureInitialized().hasFunction("loadTrackFeed")
 
     // ==================== JSON 解析 ====================
 
