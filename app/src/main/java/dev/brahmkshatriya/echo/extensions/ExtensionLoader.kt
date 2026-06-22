@@ -31,6 +31,7 @@ import dev.brahmkshatriya.echo.extensions.ExtensionUtils.inject
 import dev.brahmkshatriya.echo.extensions.builtin.offline.OfflineExtension
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension
 import dev.brahmkshatriya.echo.extensions.db.ExtensionDatabase
+import dev.brahmkshatriya.echo.extensions.scripting.ScriptRepository
 import dev.brahmkshatriya.echo.extensions.db.models.CurrentUser
 import dev.brahmkshatriya.echo.extensions.exceptions.AppException.Companion.toAppException
 import dev.brahmkshatriya.echo.extensions.exceptions.RequiredExtensionsMissingException
@@ -74,6 +75,7 @@ class ExtensionLoader(
 
     val unified = lazy { UnifiedExtension(app, cache) }
     val fileIgnoreFlow = MutableSharedFlow<File?>()
+    val scriptRepository = ScriptRepository(app.context)
     private val repository = CombinedRepository(
         scope, app.context, fileIgnoreFlow, parser,
         UnifiedExtension.metadata to unified,
@@ -81,7 +83,7 @@ class ExtensionLoader(
 //        TestExtension.metadata to lazy { TestExtension() },
 //        DownloadExtension.metadata to lazy { DownloadExtension(app.context) }
 //        TrackerTestExtension.metadata to Injectable { TrackerTestExtension() },
-    )
+    ).apply { addRepository(scriptRepository) }
 
     private val settings = app.settings
     val priorityMap = ExtensionType.entries.associateWith {

@@ -1,0 +1,125 @@
+package dev.brahmkshatriya.echo.extensions.scripting
+
+import android.content.Context
+import dev.brahmkshatriya.echo.common.clients.ExtensionClient
+import dev.brahmkshatriya.echo.common.models.*
+import dev.brahmkshatriya.echo.extensions.repo.ExtensionRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * 脚本扩展仓库，管理 scripts/ 目录下的 .js 脚本
+ */
+class ScriptRepository(context: Context) : ExtensionRepository {
+
+    private val scriptsDir = File(context.filesDir, "scripts").apply { mkdirs() }
+    private val appContext = context.applicationContext
+
+    private val _flow = MutableStateFlow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?>(null)
+    override val flow: Flow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?> = _flow.asStateFlow()
+
+    override suspend fun loadExtensions(): List<Result<Pair<Metadata, Lazy<ExtensionClient>>>> {
+        return scanScripts()
+    }
+
+    /**
+     * 扫描 scripts 目录加载所有脚本
+     */
+    private suspend fun scanScripts(): List<Result<Pair<Metadata, Lazy<ExtensionClient>>>> {
+        return withContext(Dispatchers.IO) {
+            val files = scriptsDir.listFiles()?.filter {
+                it.extension == "js" && it.isFile
+            } ?: emptyList()
+
+            files.mapNotNull { file ->
+                val content = runCatching { file.readText() }.getOrNull() ?: return@mapNotNull null
+                val scriptMeta = ScriptMetadata.fromScript(content, file.name) ?: return@mapNotNull null
+
+                val metadata = Metadata(
+                    className = "ScriptExtension:${scriptMeta.id}",
+                    path = file.absolutePath,
+                    importType = ImportType.BuiltIn,
+                    type = scriptMeta.type,
+                    id = scriptMeta.id,
+                    name = scriptMeta.name,
+                    version = scriptMeta.version,
+                    description = scriptMeta.description,
+                    author = scriptMeta.author,
+                    icon = scriptMeta.icon?.let {
+                        ImageHolder.NetworkRequestImageHolder(
+                            NetworkRequest(url = it), crop = false
+                        )
+                    }
+                )
+
+                Result.success(metadata to lazy {
+                    val engine = ScriptEngine(appContext)
+                    runBlocking(Dispatchers.Main) { engine.init(content) }
+                    ScriptExtension(scriptMeta, engine)
+                })
+            }
+        }
+    }
+
+    // ==================== CRUD 操作 ====================
+
+    suspend fun createScript(id: String, name: String): File? {
+        return withContext(Dispatchers.IO) {
+            val fileName = "${id}.js"
+            val file = File(scriptsDir, fileName)
+            if (file.exists()) return@withContext null
+            val template = ScriptMetadata.createTemplate(id, name, ExtensionType.MUSIC)
+            file.writeText(template)
+            refresh()
+            file
+        }
+    }
+
+    suspend fun readScript(fileName: String): String? {
+        return withContext(Dispatchers.IO) {
+            val file = File(scriptsDir, fileName)
+            if (!file.exists()) return@withContext null
+            file.readText()
+        }
+    }
+
+    suspend fun saveScript(fileName: String, content: String) {
+        withContext(Dispatchers.IO) {
+            val file = File(scriptsDir, fileName)
+            file.writeText(content)
+            refresh()
+        }
+    }
+
+    suspend fun deleteScript(fileName: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            val file = File(scriptsDir, fileName)
+            val deleted = file.delete()
+            if (deleted) refresh()
+            deleted
+        }
+    }
+
+    suspend fun listScripts(): List<String> {
+        return withContext(Dispatchers.IO) {
+            scriptsDir.listFiles()?.filter { it.extension == "js" }
+                ?.map { it.name }
+                ?: emptyList()
+        }
+    }
+
+    suspend fun scriptExists(id: String): Boolean {
+        return File(scriptsDir, "${id}.js").exists()
+    }
+
+    suspend fun refresh() {
+        val extensions = scanScripts()
+        _flow.value = extensions
+    }
+}
+

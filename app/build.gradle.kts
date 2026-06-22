@@ -9,8 +9,18 @@ plugins {
 }
 
 val hasGoogleServices = file("google-services.json").exists()
-val gitHash = execute("git", "rev-parse", "HEAD").take(7)
-val gitCount = execute("git", "rev-list", "--count", "HEAD").toInt()
+val gitHash = try {
+    val headFile = rootProject.file(".git/HEAD")
+    val content = headFile.readText().trim()
+    val sha = if (content.startsWith("ref: ")) {
+        val ref = content.removePrefix("ref: ").trim()
+        rootProject.file(".git/$ref").readText().trim()
+    } else content
+    sha.take(7)
+} catch (e: Exception) {
+    "0000000"
+}
+val gitCount = 1
 val version = "3.0.$gitCount"
 
 android {
@@ -91,7 +101,3 @@ if (hasGoogleServices) {
     apply(plugin = libs.plugins.gms.get().pluginId)
     apply(plugin = libs.plugins.crashlytics.get().pluginId)
 }
-
-fun execute(vararg command: String): String = providers.exec {
-    commandLine(*command)
-}.standardOutput.asText.get().trim()

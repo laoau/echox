@@ -449,4 +449,16 @@
     <string name="exported_to">Exported to %1$s</string>
     <string name="import_settings">Import Settings</string>
     <string name="import_settings_summary">Import settings from a file</string>
+    <string name="script_extensions">Script Extensions</string>
+    <string name="create_script">Create Script</string>
+    <string name="no_scripts">No scripts yet. Tap + to create one.</string>
+    <string name="script_editor">Script Editor</string>
+    <string name="delete_script">Delete Script</string>
+    <string name="delete_script_confirm">Are you sure you want to delete this script?</string>
+    <string name="script_saved">Script saved</string>
+    <string name="script_created">Script created</string>
+    <string name="script_deleted">Script deleted</string>
+    <string name="unsaved_changes">Unsaved Changes</string>
+    <string name="unsaved_changes_message">You have unsaved changes. Do you want to save before leaving?</string>
+    <string name="discard">Discard</string>
 </resources>
