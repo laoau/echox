@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -34,21 +35,33 @@ class ScriptEngine(private val context: Context) {
 
     /**
      * 初始化引擎，在主线程创建 WebView 并加载脚本
+     * 使用 suspendCancellableCoroutine 等待 onPageFinished，
+     * 确保 JS 执行环境就绪后再返回
      */
     @SuppressLint("SetJavaScriptEnabled")
-    suspend fun init(script: String) = withContext(Dispatchers.Main) {
-        if (initialized) return@withContext
+    suspend fun init(script: String) {
+        if (initialized) return
 
-        webView = WebView(context.applicationContext).apply {
-            settings.javaScriptEnabled = true
-            settings.allowContentAccess = false
-            settings.allowFileAccess = false
-            addJavascriptInterface(ScriptBridge(), "EchoBridge")
+        suspendCancellableCoroutine<Unit> { cont ->
+            mainHandler.post {
+                val wv = WebView(context.applicationContext).apply {
+                    settings.javaScriptEnabled = true
+                    settings.allowContentAccess = false
+                    settings.allowFileAccess = false
+                    addJavascriptInterface(ScriptBridge(), "EchoBridge")
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            webView = this@apply
+                            initialized = true
+                            if (!cont.isCancelled) cont.resume(Unit)
+                        }
+                    }
+                }
+                val html = buildHtml(script)
+                wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            }
         }
-
-        val html = buildHtml(script)
-        webView?.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-        initialized = true
     }
 
     /**

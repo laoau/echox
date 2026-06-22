@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -71,7 +72,21 @@ class ScriptListFragment : Fragment() {
         }
 
         binding.fabAddScript.setOnClickListener {
-            viewModel.createScript()
+            val input = EditText(requireContext())
+            input.hint = "my_extension"
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.create_script)
+                .setView(input)
+                .setPositiveButton(R.string.create) { _, _ ->
+                    val name = input.text.toString().trim()
+                    if (name.isNotEmpty()) {
+                        viewModel.createScript(name)
+                    } else {
+                        viewModel.createScript(null)
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
         }
     }
 }

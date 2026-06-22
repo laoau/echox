@@ -53,12 +53,14 @@ class ScriptViewModel(
         }
     }
 
-    fun createScript() {
+    fun createScript(name: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            val baseName = "my_extension_${System.currentTimeMillis()}"
-            val id = baseName
-            val name = baseName
-            scriptRepository.createScript(id, name)
+            val baseName = if (name != null) {
+                name.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            } else {
+                "my_extension_${System.currentTimeMillis()}"
+            }
+            scriptRepository.createScript(baseName, baseName)
             refreshList()
         }
     }
@@ -83,6 +85,7 @@ class ScriptViewModel(
     fun saveScript(fileName: String, content: String) {
         viewModelScope.launch(Dispatchers.IO) {
             scriptRepository.saveScript(fileName, content)
+            refreshList()
         }
     }
 
