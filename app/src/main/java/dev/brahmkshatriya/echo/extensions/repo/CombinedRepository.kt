@@ -16,20 +16,14 @@ class CombinedRepository(
     context: Context,
     fileIgnoreFlow: Flow<File?>,
     extensionParser: ExtensionParser,
-    vararg builtIns: Pair<Metadata, Lazy<ExtensionClient>>
+    vararg builtIns: Pair<Metadata, Lazy<ExtensionClient>>,
+    // 必须构造时传入：flow 在属性初始化时构建，之后 add 进来的仓库不会生效
+    extraRepos: List<ExtensionRepository> = emptyList()
 ) : ExtensionRepository {
 
     private val list = builtIns.map { Result.success(it) }
     private val appRepository = AppRepository(scope, context, extensionParser)
     private val fileRepository = FileRepository(context, extensionParser, fileIgnoreFlow)
-    private val extraRepos = mutableListOf<ExtensionRepository>()
-
-    /**
-     * 添加额外的扩展仓库（如 ScriptRepository）
-     */
-    fun addRepository(repo: ExtensionRepository) {
-        extraRepos.add(repo)
-    }
 
     override val flow = run {
         var combined = fileRepository.flow.combine(appRepository.flow) { file, app ->

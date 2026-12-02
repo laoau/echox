@@ -83,7 +83,9 @@ class ExtensionLoader(
 //        TestExtension.metadata to lazy { TestExtension() },
 //        DownloadExtension.metadata to lazy { DownloadExtension(app.context) }
 //        TrackerTestExtension.metadata to Injectable { TrackerTestExtension() },
-    ).apply { addRepository(scriptRepository) }
+        // 必须构造时传入：flow 在构造期间初始化，事后 add 不生效
+        extraRepos = listOf(scriptRepository),
+    )
 
     private val settings = app.settings
     val priorityMap = ExtensionType.entries.associateWith {

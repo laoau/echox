@@ -47,22 +47,22 @@ function loadHomeFeed() {
   // 返回首页内容
 }
 
-function loadTrack(trackJson, isDownload) {
-  // 补全 track 信息
+function loadTrack(trackObj) {
+  // 补全 track 信息（trackObj 是已解析的对象，含 isDownload 字段）
 }
 
-function loadStreamableMedia(streamableJson, isDownload) {
-  // 返回音频流地址
+function loadStreamableMedia(streamableObj) {
+  // 返回音频流地址（streamableObj 是已解析的对象，含 isDownload 字段）
 }
 
 // ========== 可选函数 ==========
 
 function loadSearchFeed(query) {
-  // 处理搜索请求
+  // 处理搜索请求，query 是原始字符串
 }
 
-function loadTrackFeed(trackJson) {
-  // 加载相关推荐
+function loadTrackFeed(trackObj) {
+  // 加载相关推荐（trackObj 是已解析的对象）
 }
 
 function onInitialize() {
@@ -207,36 +207,33 @@ function loadHomeFeed() {
 }
 ```
 
-### 5.2 `loadTrack(trackJson, isDownload)` — 加载 Track
+### 5.2 `loadTrack(trackObj)` — 加载 Track
 
-**签名**：`function loadTrack(trackJson, isDownload) -> string`
+**签名**：`function loadTrack(trackObj) -> string`
 
 **参数**：
-- `trackJson` — 字符串，Track 的 JSON 表示（包含 id、title、artists、streamables 等字段）
-- `isDownload` — 布尔值，是否用于下载
+- `trackObj` — 已解析的 Track 对象（包含 id、title、artists、streamables 等字段，以及 `isDownload` 布尔值字段——是否用于下载）
 
 **说明**：App 在播放前会调用此函数，让扩展有机会补全 track 的详细信息（如封面、时长、流地址等）。
 
-**返回值**：Track 对象的 JSON 字符串。如果不需要修改，可以直接返回输入的 `trackJson`。
+**返回值**：Track 对象的 JSON 字符串。如果不需要修改，可以直接返回 `json.stringify(trackObj)`。
 
 **示例**：
 ```javascript
-function loadTrack(trackJson, isDownload) {
-  var track = json.parse(trackJson);
+function loadTrack(trackObj) {
   // 补全 track 信息
-  track.cover = "https://example.com/cover.jpg";
-  track.duration = 240000;  // 毫秒
-  return json.stringify(track);
+  trackObj.cover = "https://example.com/cover.jpg";
+  trackObj.duration = 240000;  // 毫秒
+  return json.stringify(trackObj);
 }
 ```
 
-### 5.3 `loadStreamableMedia(streamableJson, isDownload)` — 加载媒体流
+### 5.3 `loadStreamableMedia(streamableObj)` — 加载媒体流
 
-**签名**：`function loadStreamableMedia(streamableJson, isDownload) -> string`
+**签名**：`function loadStreamableMedia(streamableObj) -> string`
 
 **参数**：
-- `streamableJson` — 字符串，Streamable 的 JSON
-- `isDownload` — 布尔值
+- `streamableObj` — 已解析的 Streamable 对象（含 `isDownload` 布尔值字段）
 
 **说明**：App 需要播放时调用此函数获取实际的音频流地址。
 
@@ -244,13 +241,12 @@ function loadTrack(trackJson, isDownload) {
 
 **示例**：
 ```javascript
-function loadStreamableMedia(streamableJson, isDownload) {
-  var s = json.parse(streamableJson);
+function loadStreamableMedia(streamableObj) {
   return json.stringify({
     type: "server",
     sources: [{
-      url: s.id,
-      quality: s.quality,
+      url: streamableObj.id,
+      quality: streamableObj.quality,
       type: "Progressive"
     }],
     merged: false
@@ -293,14 +289,14 @@ function loadSearchFeed(query) {
 }
 ```
 
-### 6.2 `loadTrackFeed(trackJson)` — 相关推荐
+### 6.2 `loadTrackFeed(trackObj)` — 相关推荐
 
-**签名**：`function loadTrackFeed(trackJson) -> string?`
+**签名**：`function loadTrackFeed(trackObj) -> string?`
 
 **说明**：加载与当前 track 相关的推荐内容。定义此函数后，播放页面会显示相关推荐。
 
 **参数**：
-- `trackJson` — 当前 Track 的 JSON 字符串
+- `trackObj` — 当前 Track 的已解析对象
 
 **返回值**：Feed 对象的 JSON 字符串，或 `null`。
 
@@ -671,17 +667,16 @@ function loadHomeFeed() {
 
 // ========== 歌曲详情补全 ==========
 
-function loadTrack(trackJson, isDownload) {
-  var track = json.parse(trackJson);
+function loadTrack(trackObj) {
   // 如果已有完整信息则直接返回
-  if (track.duration && track.cover) {
-    return trackJson;
+  if (trackObj.duration && trackObj.cover) {
+    return json.stringify(trackObj);
   }
   // 从 API 获取详细信息
-  var response = http.get(BASE_URL + "/track/" + track.id);
+  var response = http.get(BASE_URL + "/track/" + trackObj.id);
   var detail = json.parse(response);
   return json.stringify({
-    id: track.id,
+    id: trackObj.id,
     title: detail.title,
     cover: detail.cover_url,
     duration: detail.duration_ms,
@@ -694,13 +689,12 @@ function loadTrack(trackJson, isDownload) {
 
 // ========== 获取播放地址 ==========
 
-function loadStreamableMedia(streamableJson, isDownload) {
-  var s = json.parse(streamableJson);
+function loadStreamableMedia(streamableObj) {
   return json.stringify({
     type: "server",
     sources: [{
-      url: s.id,
-      quality: s.quality,
+      url: streamableObj.id,
+      quality: streamableObj.quality,
       type: "Progressive"
     }],
     merged: false
@@ -730,9 +724,8 @@ function loadSearchFeed(query) {
 
 // ========== 相关推荐 ==========
 
-function loadTrackFeed(trackJson) {
-  var track = json.parse(trackJson);
-  var response = http.get(BASE_URL + "/track/" + track.id + "/related");
+function loadTrackFeed(trackObj) {
+  var response = http.get(BASE_URL + "/track/" + trackObj.id + "/related");
   var data = json.parse(response);
 
   if (!data.related || data.related.length === 0) {
@@ -814,31 +807,29 @@ function loadHomeFeed() {
   });
 }
 
-function loadTrack(trackJson, isDownload) {
-  var track = json.parse(trackJson);
-  var response = http.get(API + "/song/" + track.id + "/detail", getHeaders());
+function loadTrack(trackObj) {
+  var response = http.get(API + "/song/" + trackObj.id + "/detail", getHeaders());
   var data = json.parse(response);
 
   // 多音质：添加多个 streamable
   return json.stringify({
-    id: track.id,
+    id: trackObj.id,
     title: data.name,
     cover: data.album.cover_url,
     duration: data.duration,
     artists: [{ id: data.artist.id, name: data.artist.name }],
     album: { id: data.album.id, title: data.album.name },
     streamables: [
-      { id: JSON.stringify({sid: track.id, quality: "low"}), quality: 2, type: "Server", title: "标准" },
-      { id: JSON.stringify({sid: track.id, quality: "high"}), quality: 1, type: "Server", title: "高品质" },
-      { id: JSON.stringify({sid: track.id, quality: "lossless"}), quality: 0, type: "Server", title: "无损" }
+      { id: JSON.stringify({sid: trackObj.id, quality: "low"}), quality: 2, type: "Server", title: "标准" },
+      { id: JSON.stringify({sid: trackObj.id, quality: "high"}), quality: 1, type: "Server", title: "高品质" },
+      { id: JSON.stringify({sid: trackObj.id, quality: "lossless"}), quality: 0, type: "Server", title: "无损" }
     ]
   });
 }
 
-function loadStreamableMedia(streamableJson, isDownload) {
-  var s = json.parse(streamableJson);
+function loadStreamableMedia(streamableObj) {
   // streamable 的 id 中存储了音质信息
-  var sidInfo = json.parse(s.id);
+  var sidInfo = json.parse(streamableObj.id);
 
   var response = http.get(API + "/song/" + sidInfo.sid + "/url?quality=" + sidInfo.quality, getHeaders());
   var data = json.parse(response);
@@ -847,7 +838,7 @@ function loadStreamableMedia(streamableJson, isDownload) {
     type: "server",
     sources: [{
       url: data.url,
-      quality: s.quality,
+      quality: streamableObj.quality,
       type: "Progressive",
       headers: { "Referer": API }
     }],

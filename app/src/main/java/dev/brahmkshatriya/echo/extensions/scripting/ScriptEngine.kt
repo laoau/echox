@@ -121,13 +121,6 @@ class ScriptEngine(private val context: Context) {
     }
 
     /**
-     * 检测 JS 函数是否存在
-     */
-    suspend fun hasFunction(functionName: String): Boolean {
-        return callFunction("__echoHasFunc__", functionName) == "true"
-    }
-
-    /**
      * 销毁引擎，重置状态以便重新初始化
      */
     fun destroy() {
@@ -219,21 +212,22 @@ var json = JSON;
 
 function __echoCall__(name, argJson) {
   var fn = window[name];
-  if (typeof fn !== 'function') return 'null';
+  if (typeof fn !== 'function') return null;
   try {
     var arg = argJson !== undefined ? JSON.parse(argJson) : undefined;
     var result = fn(arg);
-    if (result === undefined || result === null) return 'null';
-    return JSON.stringify(result);
+    // 兼容 return json.stringify(...) 的写法：还原成对象后再交给
+    // evaluateJavascript 做唯一一次 JSON 编码，Kotlin 端只剥一层引号
+    if (typeof result === 'string') {
+      try { result = JSON.parse(result); } catch (e) {}
+    }
+    return result;
   } catch(e) {
     echo.log('Error in ' + name + ': ' + e.message);
-    return JSON.stringify({__error__: e.message});
+    return {__error__: e.message};
   }
 }
 
-function __echoHasFunc__(name) {
-  return typeof window[name] === 'function' ? 'true' : 'false';
-}
 </script>
 </body></html>
 """

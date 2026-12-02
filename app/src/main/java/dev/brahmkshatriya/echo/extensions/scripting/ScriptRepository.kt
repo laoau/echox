@@ -18,8 +18,17 @@ import java.io.File
  */
 class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepository {
 
-    private val scriptsDir = File(context.filesDir, "scripts").apply { mkdirs() }
+    private val internalDir = File(context.filesDir, "scripts").apply { mkdirs() }
+    // 文档让用户手动放外部目录（Android/data/<pkg>/files/scripts），两个都扫；
+    // 同名时外部优先（用户手动管理的副本视为准）
+    private val scriptsDirs = listOfNotNull(
+        context.getExternalFilesDir("scripts")?.apply { mkdirs() },
+        internalDir
+    )
     private val appContext = context.applicationContext
+
+    private fun findScript(fileName: String): File? =
+        scriptsDirs.firstNotNullOf { File(it, fileName).takeIf { f -> f.exists() } }
 
     private val _flow = MutableStateFlow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?>(null)
     override val flow: Flow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?> = _flow.asStateFlow()
@@ -39,9 +48,9 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
      */
     private suspend fun scanScripts(): List<Result<Pair<Metadata, Lazy<ExtensionClient>>>> {
         return withContext(Dispatchers.IO) {
-            val files = scriptsDir.listFiles()?.filter {
-                it.extension == "js" && it.isFile
-            } ?: emptyList()
+            val files = scriptsDirs.flatMap { dir ->
+                dir.listFiles()?.filter { it.extension == "js" && it.isFile } ?: emptyList()
+            }.distinctBy { it.name }
 
             files.mapNotNull { file ->
                 val content = runCatching { file.readText() }.getOrNull() ?: return@mapNotNull null
@@ -79,8 +88,8 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
     suspend fun createScript(id: String, name: String): File? {
         return withContext(Dispatchers.IO) {
             val fileName = "${id}.js"
-            val file = File(scriptsDir, fileName)
-            if (file.exists()) return@withContext null
+            if (findScript(fileName) != null) return@withContext null
+            val file = File(scriptsDirs.first(), fileName)
             val template = ScriptMetadata.createTemplate(id, name, ExtensionType.MUSIC)
             file.writeText(template)
             refresh()
@@ -90,15 +99,14 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
 
     suspend fun readScript(fileName: String): String? {
         return withContext(Dispatchers.IO) {
-            val file = File(scriptsDir, fileName)
-            if (!file.exists()) return@withContext null
+            val file = File(scriptsDirs.first(), fileName)
             file.readText()
         }
     }
 
     suspend fun saveScript(fileName: String, content: String) {
         withContext(Dispatchers.IO) {
-            val file = File(scriptsDir, fileName)
+            val file = findScript(fileName) ?: File(scriptsDirs.first(), fileName)
             file.writeText(content)
             refresh()
         }
@@ -106,8 +114,7 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
 
     suspend fun deleteScript(fileName: String): Boolean {
         return withContext(Dispatchers.IO) {
-            val file = File(scriptsDir, fileName)
-            val deleted = file.delete()
+            val deleted = scriptsDirs.map { File(it, fileName).delete() }.any { it }
             if (deleted) refresh()
             deleted
         }
@@ -115,15 +122,15 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
 
     suspend fun listScripts(): List<String> {
         return withContext(Dispatchers.IO) {
-            scriptsDir.listFiles()?.filter { it.extension == "js" }
-                ?.map { it.name }
-                ?: emptyList()
+            scriptsDirs.flatMap { it.listFiles()?.filter { f -> f.extension == "js" } ?: emptyList() }
+                .distinctBy { it.name }
+                .map { it.name }
         }
     }
 
     suspend fun scriptExists(id: String): Boolean {
         return withContext(Dispatchers.IO) {
-            File(scriptsDir, "${id}.js").exists()
+            findScript("${id}.js") != null
         }
     }
 

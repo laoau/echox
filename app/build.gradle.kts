@@ -25,7 +25,8 @@ val version = "3.0.$gitCount"
 
 android {
     namespace = "dev.brahmkshatriya.echo"
-    compileSdk = 36
+    // 37: IDE 注入的 acslogger.aar 按 API 37 编译，低于它 checkDebugAarMetadata 会失败
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "dev.brahmkshatriya.echo"

@@ -3,6 +3,7 @@ package dev.brahmkshatriya.echo.extensions.scripting
 import android.content.Context
 import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
+import dev.brahmkshatriya.echo.common.clients.SearchFeedClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.*
@@ -24,7 +25,7 @@ class ScriptExtension(
     val scriptMeta: ScriptMetadata,
     private val scriptContent: String,
     private val context: Context
-) : ExtensionClient, HomeFeedClient, TrackClient {
+) : ExtensionClient, HomeFeedClient, SearchFeedClient, TrackClient {
 
     private var engine: ScriptEngine? = null
     private var engineInitError: Throwable? = null
@@ -120,14 +121,13 @@ class ScriptExtension(
 
     // ==================== 搜索 ====================
 
-    suspend fun loadSearchFeed(query: String): Feed<Shelf>? {
-        val result = ensureInitialized().callFunction("loadSearchFeed", query) ?: return null
-        if (result == "null" || result == "\"null\"") return null
+    override suspend fun loadSearchFeed(query: String): Feed<Shelf> {
+        // JS 侧 __echoCall__ 会对参数 JSON.parse，需传合法 JSON 字符串
+        val encodedQuery = JSONObject.quote(query)
+        val result = ensureInitialized().callFunction("loadSearchFeed", encodedQuery)
+            ?: return emptyFeed()
         return parseFeedFromJson(result) ?: emptyFeed()
     }
-
-    suspend fun hasSearchFeed(): Boolean = ensureInitialized().hasFunction("loadSearchFeed")
-    suspend fun hasTrackFeed(): Boolean = ensureInitialized().hasFunction("loadTrackFeed")
 
     // ==================== JSON 解析 ====================
 

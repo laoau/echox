@@ -77,19 +77,17 @@ data class ScriptMetadata(
 
 // === 首页 Feed (必需) ===
 function loadHomeFeed() {
-  // 返回 Feed JSON 字符串
+  // 返回 Feed JSON 字符串（根级 items，不能包在 data 里）
   // 示例: 返回空 Feed
   return json.stringify({
-    tabs: [],
-    data: { items: [] }
+    items: []
   });
 }
 
 // === 搜索 (可选) ===
 function loadSearchFeed(query) {
   return json.stringify({
-    tabs: [],
-    data: { items: [] }
+    items: []
   });
 }
 
