@@ -99,7 +99,7 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
 
     suspend fun readScript(fileName: String): String? {
         return withContext(Dispatchers.IO) {
-            val file = File(scriptsDirs.first(), fileName)
+            val file = findScript(fileName) ?: return@withContext null
             file.readText()
         }
     }

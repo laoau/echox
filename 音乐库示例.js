@@ -80,14 +80,31 @@ function loadSearchFeed(query) {
   // 新版返回 {items:[...]，旧版直接是数组
   var items = (resp && resp.items) || (Array.isArray(resp) ? resp : []);
   if (!items.length) return json.stringify({ items: [] });
-  return json.stringify({
-    items: [{
-      type: "tracks",
-      id: "search",
-      title: "搜索结果",
-      items: items.map(toTrack)
-    }]
-  });
+  // 竖排列表：每首歌一个独立 track 槽位（type:"tracks" 是横滑列表）；
+  // 搜索结果只带 pic_id，封面要逐首调 types=pic 补齐
+  var shelves = [];
+  for (var i = 0; i < items.length; i++) {
+    var t = toTrack(items[i]);
+    t.type = "track";
+    t.cover = picOf(items[i]);
+    shelves.push(t);
+  }
+  return json.stringify({ items: shelves });
+}
+
+// 取封面（列表展示用；失败返回空串不阻断）
+function picOf(item) {
+  if (!item.pic_id) return "";
+  try {
+    var pic = get(API + "?types=pic&id=" + encodeURIComponent(item.pic_id) +
+      "&source=" + (item.source || "netease") +
+      "&song=" + encodeURIComponent(item.id) +
+      "&sign=" + encodeURIComponent(item.sign || ""));
+    return (pic && pic.url) || "";
+  } catch (e) {
+    echo.log("封面获取失败 " + item.name + ": " + e.message);
+    return "";
+  }
 }
 
 // ========== 播放前补全（取封面） ==========

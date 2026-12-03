@@ -14,7 +14,6 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version = "1.10.2" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }
 
-androidx-core-google-shortcuts = { module = "androidx.core:core-google-shortcuts", version = "1.1.0" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version = "1.17.0" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.7.1" }
 androidx-activity = { group = "androidx.activity", name = "activity", version = "1.10.1" }
@@ -70,8 +69,7 @@ androidx = [
     "androidx-core-ktx", "androidx-appcompat", "androidx-activity", "fragment",
     "recyclerview", "swiperefresh",
     "splashscreen", "palette",
-    "preference",
-    "androidx-core-google-shortcuts"
+    "preference"
 ]
 paging = ["paging-common", "paging-runtime"]
 room = ["room-runtime", "room-ktx"]

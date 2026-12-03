@@ -164,13 +164,22 @@ class ExtensionsViewModel(
     }
 
     fun uninstall(activity: FragmentActivity, extension: Extension<*>) = viewModelScope.launch {
-        val fileResult = runCatching {
-            uninstallFile(extensionLoader.fileIgnoreFlow, extension.metadata.path)
-        }.exceptionOrNull()
-        val appResult = runCatching {
-            uninstallApp(activity, extension.metadata.path)
-        }.exceptionOrNull()
-        val result = if (extension.metadata.importType == ImportType.App) appResult else fileResult
+        val metadata = extension.metadata
+        // 脚本扩展走脚本仓库删除：uninstallFile 只删文件不刷新 ScriptRepository 的 flow，列表不会消失
+        val result = if (metadata.className.startsWith("ScriptExtension:")) {
+            runCatching {
+                val deleted = extensionLoader.scriptRepository.deleteScript(File(metadata.path).name)
+                if (!deleted) throw IllegalStateException("Failed to delete script: ${metadata.path}")
+            }.exceptionOrNull()
+        } else {
+            val fileResult = runCatching {
+                uninstallFile(extensionLoader.fileIgnoreFlow, metadata.path)
+            }.exceptionOrNull()
+            val appResult = runCatching {
+                uninstallApp(activity, metadata.path)
+            }.exceptionOrNull()
+            if (metadata.importType == ImportType.App) appResult else fileResult
+        }
         if (result == null) message(app.context.getString(R.string.extension_uninstalled_successfully))
         else app.throwFlow.emit(result)
     }

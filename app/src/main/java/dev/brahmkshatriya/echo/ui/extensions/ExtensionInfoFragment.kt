@@ -108,10 +108,14 @@ class ExtensionInfoFragment : BaseSettingsFragment() {
                     else -> false
                 }
             }
-            if (metadata.importType != ImportType.BuiltIn) {
+            val isScript = metadata.className.startsWith("ScriptExtension:")
+            // 脚本扩展 importType 同为 BuiltIn，但需要显示删除入口
+            if (metadata.importType != ImportType.BuiltIn || isScript) {
                 binding.toolBar.menu.clear()
                 binding.toolBar.inflateMenu(R.menu.extensions_menu)
                 if (metadata.repoUrl == null) binding.toolBar.menu.removeItem(R.id.menu_repo)
+                // 脚本无 updateUrl，检查更新只会提示“无更新”
+                if (isScript) binding.toolBar.menu.removeItem(R.id.menu_update)
             }
         }
     }
