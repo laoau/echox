@@ -27,6 +27,8 @@ import kotlin.coroutines.resume
 class ScriptEngine(private val context: Context) {
 
     private var webView: WebView? = null
+
+    @Volatile
     private var initialized = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -47,13 +49,20 @@ class ScriptEngine(private val context: Context) {
             if (initialized) return@withContext
 
             val wv = WebView(context.applicationContext)
+            // 取消路径与 catch 路径可能都触发销毁，统一在主线程只销毁一次
+            var destroyed = false
+            fun destroyOnce() {
+                mainHandler.post {
+                    if (destroyed) return@post
+                    destroyed = true
+                    wv.destroy()
+                }
+            }
             try {
                 withTimeout(INIT_TIMEOUT_MS) {
                     suspendCancellableCoroutine<Unit> { cont ->
                         // 超时或取消时销毁 WebView 防泄漏
-                        cont.invokeOnCancellation {
-                            wv.destroy()
-                        }
+                        cont.invokeOnCancellation { destroyOnce() }
                         wv.apply {
                             settings.javaScriptEnabled = true
                             settings.allowContentAccess = false
@@ -75,7 +84,7 @@ class ScriptEngine(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                wv.destroy()
+                destroyOnce()
                 throw e
             }
         }
@@ -83,41 +92,63 @@ class ScriptEngine(private val context: Context) {
 
     /**
      * 在主线程调用 JS 函数，带超时防止永久挂起
+     * @param required 函数缺失时是否抛出异常；false 时缺失返回 null
      */
-    suspend fun callFunction(functionName: String, argJson: String? = null): String? {
+    suspend fun callFunction(
+        functionName: String,
+        argJson: String? = null,
+        required: Boolean = false
+    ): String? {
         if (!initialized) throw IllegalStateException("ScriptEngine not initialized")
         // 转义函数名防止 JS 注入
         val safeName = functionName.replace("'", "\\'")
 
-        return suspendCancellableCoroutine { cont ->
-            mainHandler.post {
-                val wv = webView ?: run {
-                    if (cont.isActive) cont.resume(null)
-                    return@post
-                }
-                val escapedArg = argJson?.let {
-                    it.replace("\\", "\\\\")
-                        .replace("'", "\\'")
-                        .replace("\n", "\\n")
-                        .replace("\r", "\\r")
-                        .replace("\u2028", "\\u2028")
-                        .replace("\u2029", "\\u2029")
-                }
-                val js = if (escapedArg != null) {
-                    "__echoCall__('$safeName', '$escapedArg')"
-                } else {
-                    "__echoCall__('$safeName')"
-                }
-                wv.evaluateJavascript(js) { result ->
-                    if (!cont.isActive) return@evaluateJavascript
-                    if (result == "null") {
-                        cont.resume(null)
-                        return@evaluateJavascript
+        val result = withTimeout(CALL_TIMEOUT_MS) {
+            suspendCancellableCoroutine<String?> { cont ->
+                mainHandler.post {
+                    // destroy() 可能已执行，复检避免使用已销毁的 WebView
+                    val wv = webView ?: run {
+                        if (cont.isActive) cont.resume(null)
+                        return@post
                     }
-                    cont.resume(result)
+                    if (!initialized) {
+                        if (cont.isActive) cont.resume(null)
+                        return@post
+                    }
+                    val escapedArg = argJson?.let {
+                        it.replace("\\", "\\\\")
+                            .replace("'", "\\'")
+                            .replace("\n", "\\n")
+                            .replace("\r", "\\r")
+                            .replace("\u2028", "\\u2028")
+                            .replace("\u2029", "\\u2029")
+                    }
+                    val js = if (escapedArg != null) {
+                        "__echoCall__('$safeName', '$escapedArg')"
+                    } else {
+                        "__echoCall__('$safeName')"
+                    }
+                    wv.evaluateJavascript(js) { result ->
+                        if (!cont.isActive) return@evaluateJavascript
+                        if (result == "null") {
+                            cont.resume(null)
+                            return@evaluateJavascript
+                        }
+                        cont.resume(result)
+                    }
                 }
             }
         }
+
+        val obj = result?.let { runCatching { JSONObject(it) }.getOrNull() }
+        if (obj != null) {
+            if (obj.has("__error__")) throw RuntimeException(obj.optString("__error__"))
+            if (obj.has("__missing__")) {
+                if (required) throw RuntimeException("script function missing: $functionName")
+                return null
+            }
+        }
+        return result
     }
 
     /**
@@ -144,7 +175,7 @@ class ScriptEngine(private val context: Context) {
                 headersJson?.let { parseHeaders(it) }?.forEach { (k, v) ->
                     builder.header(k, v)
                 }
-                client.newCall(builder.build()).execute().body?.string() ?: ""
+                client.newCall(builder.build()).execute().use { it.body?.string() ?: "" }
             }.getOrElse { "EchoError: ${it.message}" }
         }
 
@@ -157,7 +188,7 @@ class ScriptEngine(private val context: Context) {
                 headersJson?.let { parseHeaders(it) }?.forEach { (k, v) ->
                     builder.header(k, v)
                 }
-                client.newCall(builder.build()).execute().body?.string() ?: ""
+                client.newCall(builder.build()).execute().use { it.body?.string() ?: "" }
             }.getOrElse { "EchoError: ${it.message}" }
         }
 
@@ -176,6 +207,7 @@ class ScriptEngine(private val context: Context) {
 
     companion object {
         private const val INIT_TIMEOUT_MS = 15_000L // 初始化超时 15 秒
+        private const val CALL_TIMEOUT_MS = 60_000L // 函数调用超时 60 秒
 
         private fun buildHtml(script: String): String {
             val escapedScript = script
@@ -212,7 +244,7 @@ var json = JSON;
 
 function __echoCall__(name, argJson) {
   var fn = window[name];
-  if (typeof fn !== 'function') return null;
+  if (typeof fn !== 'function') return {__missing__: true};
   try {
     var arg = argJson !== undefined ? JSON.parse(argJson) : undefined;
     var result = fn(arg);

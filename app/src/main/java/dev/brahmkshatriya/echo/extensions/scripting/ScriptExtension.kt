@@ -5,6 +5,8 @@ import dev.brahmkshatriya.echo.common.clients.ExtensionClient
 import dev.brahmkshatriya.echo.common.clients.HomeFeedClient
 import dev.brahmkshatriya.echo.common.clients.SearchFeedClient
 import dev.brahmkshatriya.echo.common.clients.TrackClient
+import dev.brahmkshatriya.echo.common.helpers.ClientException
+import dev.brahmkshatriya.echo.common.helpers.Page
 import dev.brahmkshatriya.echo.common.helpers.PagedData
 import dev.brahmkshatriya.echo.common.models.*
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeed
@@ -36,10 +38,13 @@ class ScriptExtension(
      */
     private suspend fun ensureInitialized(): ScriptEngine {
         engine?.let { return it }
-        engineInitError?.let { throw it }
+        // 上次初始化失败：清除错误标记，允许本次调用重试一次
+        // （成功后 engine 非空会直接返回，不会反复初始化）
+        engineInitError = null
 
         initMutex.withLock {
             engine?.let { return it }
+            // 并发协程刚初始化失败，沿用其错误，避免再等一轮 15s 超时
             engineInitError?.let { throw it }
 
             return runCatching {
@@ -77,8 +82,30 @@ class ScriptExtension(
     // ==================== HomeFeedClient ====================
 
     override suspend fun loadHomeFeed(): Feed<Shelf> {
-        val result = ensureInitialized().callFunction("loadHomeFeed") ?: return emptyFeed()
-        return parseFeedFromJson(result) ?: emptyFeed()
+        val result = ensureInitialized().callFunction("loadHomeFeed", required = true)
+            ?: return emptyFeed()
+        val feed = parseFeedFromJson(result) ?: emptyFeed()
+        // 首页分页：Concat 页尽第一页后给 Continuous 的首次 token 是 ""（combine(1,null)），
+        // 之后是上一页页码字符串
+        return Feed(feed.tabs) { tab ->
+            val data = feed.getPagedData(tab)
+            Feed.Data(
+                PagedData.Concat(
+                    data.pagedData,
+                    PagedData.Continuous<Shelf> { token ->
+                        val page = token?.toIntOrNull()?.plus(1) ?: 2
+                        // required 默认 false：脚本缺 loadHomeFeedPage 时返回 null → 停止分页
+                        val pageResult = ensureInitialized()
+                            .callFunction("loadHomeFeedPage", page.toString())
+                        val shelves = pageResult?.let { parseShelves(it) }
+                        if (shelves.isNullOrEmpty()) Page(emptyList(), null)
+                        else Page(shelves, page.toString())
+                    }
+                ),
+                data.buttons,
+                data.background
+            )
+        }
     }
 
     // ==================== TrackClient ====================
@@ -88,7 +115,8 @@ class ScriptExtension(
         trackObj.put("isDownload", isDownload)
         val trackJson = trackObj.toString()
 
-        val result = ensureInitialized().callFunction("loadTrack", trackJson) ?: return track
+        val result = ensureInitialized().callFunction("loadTrack", trackJson, required = true)
+            ?: return track
         return parseTrackFromJson(result) ?: track
     }
 
@@ -106,7 +134,7 @@ class ScriptExtension(
             }
         }
 
-        val result = ensureInitialized().callFunction("loadStreamableMedia", sObj)
+        val result = ensureInitialized().callFunction("loadStreamableMedia", sObj, required = true)
             ?: return simpleServerMedia(streamable)
 
         return parseStreamableMedia(result, streamable) ?: simpleServerMedia(streamable)
@@ -115,7 +143,6 @@ class ScriptExtension(
     override suspend fun loadFeed(track: Track): Feed<Shelf>? {
         val trackJson = trackToJsonObject(track).toString()
         val result = ensureInitialized().callFunction("loadTrackFeed", trackJson) ?: return null
-        if (result == "null" || result == "\"null\"") return null
         return parseFeedFromJson(result) ?: emptyFeed()
     }
 
@@ -181,6 +208,23 @@ class ScriptExtension(
             } catch (e: Exception) {
                 null
             }
+        }.getOrNull()
+    }
+
+    /** 提取 feed JSON 中的 shelf 数组（{items}/{shelves} 对象，或纯数组回退），失败返回 null */
+    private fun parseShelves(jsonStr: String): List<Shelf>? {
+        val cleanStr = jsonStr.trim().removeSurrounding("\"")
+        return runCatching {
+            val obj = JSONObject(cleanStr)
+            val arr = when {
+                obj.has("items") -> obj.getJSONArray("items")
+                obj.has("shelves") -> obj.getJSONArray("shelves")
+                else -> JSONArray()
+            }
+            (0 until arr.length()).mapNotNull { parseShelf(arr.getJSONObject(it)) }
+        }.recoverCatching {
+            val arr = JSONArray(cleanStr)
+            (0 until arr.length()).mapNotNull { parseShelf(arr.getJSONObject(it)) }
         }.getOrNull()
     }
 
@@ -311,6 +355,13 @@ class ScriptExtension(
             Track(
                 id = obj.getString("id"),
                 title = obj.optString("title", "Unknown"),
+                type = when (obj.optString("type", "song").lowercase()) {
+                    "podcast" -> Track.Type.Podcast
+                    "videosong" -> Track.Type.VideoSong
+                    "video" -> Track.Type.Video
+                    "horizontalvideo" -> Track.Type.HorizontalVideo
+                    else -> Track.Type.Song
+                },
                 cover = obj.optString("cover", null)?.toSimpleImageHolder(),
                 artists = artists,
                 album = album,
@@ -394,7 +445,7 @@ class ScriptExtension(
                         val url = s.optString("url", sid)
                         sources.add(Streamable.Source.Http(
                             request = NetworkRequest(url = url, headers = headers),
-                            type = when (s.optString("type", "Progressive")) {
+                            type = when (s.optString("type", "Progressive").uppercase()) {
                                 "HLS" -> Streamable.SourceType.HLS
                                 "DASH" -> Streamable.SourceType.DASH
                                 else -> Streamable.SourceType.Progressive
@@ -418,23 +469,34 @@ class ScriptExtension(
                 }
                 "subtitle" -> Streamable.Media.Subtitle(
                     url = obj.getString("url"),
-                    type = Streamable.SubtitleType.VTT
+                    type = when (obj.optString("type", "VTT").uppercase()) {
+                        "SRT" -> Streamable.SubtitleType.SRT
+                        "ASS" -> Streamable.SubtitleType.ASS
+                        else -> Streamable.SubtitleType.VTT
+                    }
                 )
                 "single" -> {
                     val m = obj.getJSONObject("media")
+                    val headers = mutableMapOf<String, String>()
+                    m.optJSONObject("headers")?.keys()?.forEach { key ->
+                        headers[key] = m.getJSONObject("headers").getString(key)
+                    }
                     val source = Streamable.Source.Http(
-                        request = NetworkRequest(url = m.getString("url")),
-                        type = when (m.optString("type", "Progressive")) {
+                        request = NetworkRequest(url = m.getString("url"), headers = headers),
+                        type = when (m.optString("type", "Progressive").uppercase()) {
                             "HLS" -> Streamable.SourceType.HLS
                             "DASH" -> Streamable.SourceType.DASH
                             else -> Streamable.SourceType.Progressive
                         },
-                        quality = m.optInt("quality", 0)
+                        quality = m.optInt("quality", 0),
+                        title = m.optString("title", null) ?: original.title,
+                        isVideo = m.optBoolean("isVideo", false),
+                        isLive = m.optBoolean("isLive", false)
                     )
                     Streamable.Media.Server(listOf(source), false)
                 }
                 else -> {
-                    // 尝试用 kotlinx.serialization 解析
+                    // 无法识别的结构走 simpleServerMedia 兜底
                     null
                 }
             }
@@ -447,6 +509,7 @@ class ScriptExtension(
         val obj = JSONObject()
         obj.put("id", track.id)
         obj.put("title", track.title)
+        obj.put("type", track.type.name)
         track.cover?.toString()?.let { obj.put("cover", it) }
         track.duration?.let { obj.put("duration", it) }
         track.description?.let { obj.put("description", it) }
@@ -467,6 +530,8 @@ class ScriptExtension(
             val sObj = JSONObject()
             sObj.put("id", s.id)
             sObj.put("quality", s.quality)
+            sObj.put("type", s.type.name)
+            s.title?.let { sObj.put("title", it) }
             streamables.put(sObj)
         }
         obj.put("streamables", streamables)
@@ -483,17 +548,29 @@ class ScriptExtension(
             obj.put("extras", JSONObject(track.extras))
         }
         obj.put("isExplicit", track.isExplicit)
+        obj.put("isRadioSupported", track.isRadioSupported)
+        obj.put("isPlayable", track.isPlayable is Track.Playable.Yes)
         return obj
     }
 
     private fun simpleServerMedia(streamable: Streamable): Streamable.Media {
+        // 非 http(s) 的 id 拼不出合法 URL，抛出让上层走报错链而不是生成坏链接
+        val id = streamable.id
+        if (!id.startsWith("http://") && !id.startsWith("https://")) {
+            throw ClientException.NotSupported("Invalid streamable url: $id")
+        }
         return Streamable.Media.Server(
             listOf(Streamable.Source.Http(
-                request = NetworkRequest(url = streamable.id),
+                request = NetworkRequest(url = id),
                 quality = streamable.quality
             )),
             merged = false
         )
+    }
+
+    /** 销毁底层引擎，供仓库刷新后释放旧实例（engine 未初始化时为空操作） */
+    fun destroy() {
+        engine?.destroy()
     }
 
     companion object {

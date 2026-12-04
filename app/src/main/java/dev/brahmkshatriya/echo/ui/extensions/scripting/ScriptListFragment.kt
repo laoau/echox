@@ -83,10 +83,12 @@ class ScriptListFragment : Fragment() {
                 .setView(input)
                 .setPositiveButton(R.string.create) { _, _ ->
                     val name = input.text.toString().trim()
-                    if (name.isNotEmpty()) {
-                        viewModel.createScript(name)
-                    } else {
-                        viewModel.createScript(null)
+                    lifecycleScope.launch {
+                        val created = viewModel.createScript(name.ifEmpty { null })
+                        createSnack(getString(
+                            if (created) R.string.script_created
+                            else R.string.script_create_failed
+                        ))
                     }
                 }
                 .setNegativeButton(R.string.cancel, null)

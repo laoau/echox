@@ -6,17 +6,20 @@ import dev.brahmkshatriya.echo.common.models.*
 import dev.brahmkshatriya.echo.extensions.repo.ExtensionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * 脚本扩展仓库，管理 scripts/ 目录下的 .js 脚本
  */
-class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepository {
+class ScriptRepository(context: Context, private val scope: CoroutineScope) : ExtensionRepository {
 
     private val internalDir = File(context.filesDir, "scripts").apply { mkdirs() }
     // 文档让用户手动放外部目录（Android/data/<pkg>/files/scripts），两个都扫；
@@ -28,10 +31,11 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
     private val appContext = context.applicationContext
 
     private fun findScript(fileName: String): File? =
-        scriptsDirs.firstNotNullOf { File(it, fileName).takeIf { f -> f.exists() } }
+        scriptsDirs.firstNotNullOfOrNull { File(it, fileName).takeIf { f -> f.exists() } }
 
     private val _flow = MutableStateFlow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?>(null)
     override val flow: Flow<List<Result<Pair<Metadata, Lazy<ExtensionClient>>>>?> = _flow.asStateFlow()
+    private val refreshMutex = Mutex()
 
     init {
         // 使用 scope 异步初始化，不阻塞构造线程
@@ -87,11 +91,12 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
 
     suspend fun createScript(id: String, name: String): File? {
         return withContext(Dispatchers.IO) {
+            if (!id.matches(Regex("[A-Za-z0-9_-]+"))) return@withContext null
             val fileName = "${id}.js"
             if (findScript(fileName) != null) return@withContext null
             val file = File(scriptsDirs.first(), fileName)
             val template = ScriptMetadata.createTemplate(id, name, ExtensionType.MUSIC)
-            file.writeText(template)
+            writeScriptFile(file, template)
             refresh()
             file
         }
@@ -100,14 +105,15 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
     suspend fun readScript(fileName: String): String? {
         return withContext(Dispatchers.IO) {
             val file = findScript(fileName) ?: return@withContext null
-            file.readText()
+            // 文件可能在 listScripts 与 readText 之间被删（TOCTOU）
+            runCatching { file.readText() }.getOrNull()
         }
     }
 
     suspend fun saveScript(fileName: String, content: String) {
         withContext(Dispatchers.IO) {
             val file = findScript(fileName) ?: File(scriptsDirs.first(), fileName)
-            file.writeText(content)
+            writeScriptFile(file, content)
             refresh()
         }
     }
@@ -134,9 +140,36 @@ class ScriptRepository(context: Context, scope: CoroutineScope) : ExtensionRepos
         }
     }
 
+    /** 原子写：先写同目录临时文件（非 .js 后缀不会被扫描）再重命名，避免半写文件 */
+    private fun writeScriptFile(file: File, content: String) {
+        val tmp = File(file.parentFile, ".${file.name}.tmp")
+        val renamed = runCatching {
+            tmp.writeText(content)
+            tmp.renameTo(file)
+        }.getOrDefault(false)
+        if (!renamed) {
+            runCatching { tmp.delete() }
+            file.writeText(content)
+        }
+    }
+
     suspend fun refresh() {
-        val extensions = scanScripts()
-        _flow.value = extensions
+        refreshMutex.withLock {
+            val old = _flow.value
+            _flow.value = scanScripts()
+            // 释放旧实例已初始化的 WebView；延迟 5 秒避免打断进行中的调用
+            old?.let { previous ->
+                scope.launch {
+                    delay(5_000)
+                    previous.forEach { result ->
+                        val client = result.getOrNull()?.second ?: return@forEach
+                        if (!client.isInitialized()) return@forEach
+                        val extension = client.value
+                        if (extension is ScriptExtension) extension.destroy()
+                    }
+                }
+            }
+        }
     }
 }
 

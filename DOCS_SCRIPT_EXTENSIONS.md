@@ -98,10 +98,10 @@ function onExtensionSelected() {
 
 | 字段 | 必需 | 说明 |
 |------|------|------|
-| `@id` | 是 | 扩展唯一标识符，只能包含字母、数字、连字符 |
+| `@id` | 是 | 扩展唯一标识符，只能包含字母、数字、连字符。代码会校验，不合法的 id 对应的脚本将被忽略 |
 | `@name` | 是 | 扩展显示名称 |
 | `@version` | 否 | 版本号，默认 `1.0.0` |
-| `@type` | 否 | 扩展类型，默认 `MISC` |
+| `@type` | 否 | 扩展类型，默认 `MISC`；脚本扩展必须显式写 `MUSIC` |
 | `@author` | 否 | 作者名称 |
 | `@description` | 否 | 扩展描述 |
 | `@icon` | 否 | 图标 URL（需为 http/https 开头） |
@@ -110,12 +110,12 @@ function onExtensionSelected() {
 
 | 类型 | 说明 |
 |------|------|
-| `MUSIC` | 音乐扩展——目前唯一被完整支持的类型 |
-| `MISC` | 杂项 |
+| `MUSIC` | 音乐扩展——脚本扩展唯一可用的类型 |
+| `TRACKER` | 播放追踪——记录正在播放的曲目与播放状态 |
 | `LYRICS` | 歌词 |
-| `DOWNLOAD` | 下载 |
+| `MISC` | 杂项 |
 
-> **注意**：目前脚本扩展以 `MUSIC` 类型运行最为稳定。`@type MUSIC` 是推荐配置。
+> **重要**：脚本扩展请只用 `@type MUSIC`。其他类型的脚本不会被加载，也不会出现在扩展选择列表中。
 
 ---
 
@@ -144,6 +144,19 @@ var response = http.post(url, body, headers);
 
 请求超时时间：连接 30 秒，读取 30 秒。
 
+**错误行为**：网络请求失败（如无法连接、超时）不会抛出异常，而是返回以 `"EchoError: "` 开头的字符串。使用 `http.get` / `http.post` 的结果前应先判断该前缀：
+
+```javascript
+var response = http.get(url);
+if (response.indexOf("EchoError: ") === 0) {
+  echo.log("请求失败: " + response);
+  return json.stringify({ items: [] });
+}
+var data = json.parse(response);
+```
+
+响应体在读取后已自动关闭，无需手动处理。
+
 ### 4.2 JSON 工具
 
 ```javascript
@@ -165,15 +178,15 @@ echo.log(message);
 
 ### 4.4 数据转换辅助
 
-不要在函数中返回 JavaScript 对象，**必须返回 JSON 字符串**。框架会自动处理序列化。
+推荐在函数中返回 `json.stringify(...)` 字符串；直接返回对象也可以，但需保证对象可被 JSON 序列化（不含循环引用、函数等）。
 
 ```javascript
-// 正确写法：
+// 推荐写法：
 function loadHomeFeed() {
   return json.stringify({ items: [...] });
 }
 
-// 错误写法（不会生效）：
+// 也可用（需保证可被 JSON 序列化）：
 function loadHomeFeed() {
   return { items: [...] };
 }
@@ -183,11 +196,13 @@ function loadHomeFeed() {
 
 ## 5. 必需函数
 
+本节的三个函数为必需；缺少任一函数时，App 会向用户上报错误。
+
 ### 5.1 `loadHomeFeed()` — 首页内容
 
 **签名**：`function loadHomeFeed() -> string`
 
-**说明**：返回扩展的首页内容。当用户在 App 中选择此扩展后，首页会显示此函数返回的内容。
+**说明**：返回扩展的首页内容。当用户在 App 中选择此扩展后，首页会显示此函数返回的内容。`loadHomeFeed` 返回第一页；若脚本还定义了 `loadHomeFeedPage(page)`（见 6.3 节），滚动到底时会自动加载后续页，否则首页为单页。
 
 **返回值**：Feed 对象的 JSON 字符串（格式见第 7 节）。
 
@@ -212,11 +227,14 @@ function loadHomeFeed() {
 **签名**：`function loadTrack(trackObj) -> string`
 
 **参数**：
-- `trackObj` — 已解析的 Track 对象（包含 id、title、artists、streamables 等字段，以及 `isDownload` 布尔值字段——是否用于下载）
+- `trackObj` — 传入的裁剪版 Track 对象（含 id、type、title、artists、cover、duration、album、streamables(id/quality/type/title)、isPlayable、isRadioSupported 等字段，以及 `isDownload` 布尔值字段——是否用于下载）
 
 **说明**：App 在播放前会调用此函数，让扩展有机会补全 track 的详细信息（如封面、时长、流地址等）。
 
-**返回值**：Track 对象的 JSON 字符串。如果不需要修改，可以直接返回 `json.stringify(trackObj)`。
+**返回值**：Track 对象的 JSON 字符串。
+
+- 不需要修改时，直接返回 `json.stringify(trackObj)` 即可无损往返（所有字段原样保留）。
+- 不要返回缺字段的对象——未提供的字段会被解析成默认值，覆盖原始信息。
 
 **示例**：
 ```javascript
@@ -262,7 +280,7 @@ function loadStreamableMedia(streamableObj) {
 
 **签名**：`function loadSearchFeed(query) -> string?`
 
-**说明**：处理用户搜索请求。定义此函数后，扩展的搜索功能会被启用。
+**说明**：处理用户搜索请求。定义后搜索请求会交由该函数处理；未定义时搜索无结果。
 
 **参数**：
 - `query` — 搜索关键词字符串
@@ -300,13 +318,53 @@ function loadSearchFeed(query) {
 
 **返回值**：Feed 对象的 JSON 字符串，或 `null`。
 
-### 6.3 `onInitialize()` — 初始化
+### 6.3 `loadHomeFeedPage(page)` — 首页分页
+
+**签名**：`function loadHomeFeedPage(page) -> string?`
+
+**说明**：首页滚动分页。`loadHomeFeed` 返回第一页；定义此函数后，用户滚动到首页底部时引擎会按 Concat+Continuous 自动调用它追加后续内容。未定义该函数时首页为单页（现状）。
+
+**参数**：
+- `page` — 数字页码，首次调用为 `2`，之后每次递增 `1`
+
+**返回值**：与 `loadHomeFeed` 完全相同的 Feed JSON 字符串（格式见第 7 节）；返回 `null` 或 `items` 为空表示没有更多内容，停止分页。
+
+**最小示例**：
+```javascript
+function loadHomeFeedPage(page) {
+  var response = http.get("https://api.example.com/home?page=" + page);
+  if (response.indexOf("EchoError: ") === 0) {
+    return null;
+  }
+  var data = json.parse(response);
+  if (!data.tracks || data.tracks.length === 0) {
+    return null;  // 没有更多内容
+  }
+  return json.stringify({
+    items: [{
+      type: "tracks",
+      id: "page_" + page,
+      title: "第 " + page + " 页",
+      items: data.tracks.map(function(t) {
+        return {
+          id: t.id,
+          title: t.title,
+          artists: [{ id: t.artist_id, name: t.artist_name }],
+          streamables: [{ id: t.audio_url, quality: 0, type: "Server" }]
+        };
+      })
+    }]
+  });
+}
+```
+
+### 6.4 `onInitialize()` — 初始化
 
 **签名**：`function onInitialize()`
 
 **说明**：扩展被加载时调用，适合做初始化工作（如验证 token 等）。
 
-### 6.4 `onExtensionSelected()` — 被选中时
+### 6.5 `onExtensionSelected()` — 被选中时
 
 **签名**：`function onExtensionSelected()`
 
@@ -319,6 +377,8 @@ function loadSearchFeed(query) {
 ### 7.1 Feed（内容列表）
 
 Feed 是脚本扩展返回的最外层容器，包含标签页和内容槽位。
+
+> **注意**：当前实现所有 tab 显示同一份 items（按 tab id 过滤尚未支持），切换 tab 内容不会变化。
 
 **JSON 格式**：
 ```javascript
@@ -409,6 +469,8 @@ Shelf 是页面中的内容区块。支持以下类型：
 }
 ```
 
+> 必需字段：`id`、`title` 和 `items`。漏写任一字段会让整个区块从首页静默消失（无日志）。
+
 #### 7.2.3 横向滚动歌曲列表（Tracks）
 
 专门显示 Track 列表。
@@ -433,6 +495,8 @@ Shelf 是页面中的内容区块。支持以下类型：
 }
 ```
 
+> 必需字段：`id`、`title` 和 `items`。漏写任一字段会让整个区块从首页静默消失（无日志）。
+
 #### 7.2.4 分类（Category）
 
 ```javascript
@@ -443,6 +507,8 @@ Shelf 是页面中的内容区块。支持以下类型：
   "subtitle": "热门分类"  // 可选
 }
 ```
+
+> 必需字段：`id`、`title`。漏写会让该区块从首页静默消失（无日志）。
 
 #### 7.2.5 分类列表（Categories）
 
@@ -459,11 +525,26 @@ Shelf 是页面中的内容区块。支持以下类型：
 }
 ```
 
+> 必需字段：`id`、`title` 和 `items`，且 `items` 中每个分类也必须有 `id` 和 `title`。漏写会让整个区块从首页静默消失（无日志）。
+
 ### 7.3 Track（歌曲）
+
+`type` 字段说明（取值表）：
+
+| `type` 取值 | 说明 |
+|-------------|------|
+| `Song` | 歌曲（默认，省略时使用） |
+| `Podcast` | 播客单集 |
+| `VideoSong` | 视频歌曲 |
+| `Video` | 竖版视频 |
+| `HorizontalVideo` | 横版视频 |
+
+> `Video` 与 `HorizontalVideo` 会让列表以视频卡片样式渲染；播放画面本身由流媒体自动检测，与 `type` 无关。`type` 写入 `trackToJsonObject`，往返（如经 `loadTrack` 返回）会原样保留。
 
 ```javascript
 {
   "id": "track_001",                  // ID (必需)
+  "type": "Song",                     // 类型，取值见上表 (可选，默认 Song)
   "title": "歌曲标题",                  // 标题 (可选，默认 Unknown)
   "cover": "https://.../cover.jpg",   // 封面 URL (可选)
   "duration": 200000,                  // 时长，毫秒 (可选)
@@ -538,6 +619,8 @@ Shelf 是页面中的内容区块。支持以下类型：
 }
 ```
 
+> 放进 `items` shelf 时必须自带 `"type": "playlist"`，否则会被当作 Track 解析，导致无法播放。
+
 ### 7.7 Streamable.Media（媒体流）
 
 `loadStreamableMedia` 函数返回的媒体流信息。
@@ -549,7 +632,7 @@ Shelf 是页面中的内容区块。支持以下类型：
   "sources": [
     {
       "url": "https://.../audio.mp3",     // 音频 URL (必需)
-      "type": "Progressive",              // Progressive / HLS / DASH (可选)
+      "type": "Progressive",              // Progressive / HLS / DASH (可选，不区分大小写)
       "quality": 0,                       // 音质等级 (可选)
       "title": "高清",                     // 显示名称 (可选)
       "headers": {                        // 自定义请求头 (可选)
@@ -672,19 +755,17 @@ function loadTrack(trackObj) {
   if (trackObj.duration && trackObj.cover) {
     return json.stringify(trackObj);
   }
-  // 从 API 获取详细信息
+  // 从 API 获取详细信息：直接改 trackObj 再返回，避免丢失未涉及的字段
   var response = http.get(BASE_URL + "/track/" + trackObj.id);
   var detail = json.parse(response);
-  return json.stringify({
-    id: trackObj.id,
-    title: detail.title,
-    cover: detail.cover_url,
-    duration: detail.duration_ms,
-    description: detail.description,
-    artists: [{ id: detail.artist_id, name: detail.artist_name }],
-    album: { id: detail.album_id, title: detail.album_name },
-    streamables: [{ id: detail.audio_url, quality: 0, type: "Server" }]
-  });
+  trackObj.title = detail.title;
+  trackObj.cover = detail.cover_url;
+  trackObj.duration = detail.duration_ms;
+  trackObj.description = detail.description;
+  trackObj.artists = [{ id: detail.artist_id, name: detail.artist_name }];
+  trackObj.album = { id: detail.album_id, title: detail.album_name };
+  trackObj.streamables = [{ id: detail.audio_url, quality: 0, type: "Server" }];
+  return json.stringify(trackObj);
 }
 
 // ========== 获取播放地址 ==========
@@ -811,20 +892,18 @@ function loadTrack(trackObj) {
   var response = http.get(API + "/song/" + trackObj.id + "/detail", getHeaders());
   var data = json.parse(response);
 
-  // 多音质：添加多个 streamable
-  return json.stringify({
-    id: trackObj.id,
-    title: data.name,
-    cover: data.album.cover_url,
-    duration: data.duration,
-    artists: [{ id: data.artist.id, name: data.artist.name }],
-    album: { id: data.album.id, title: data.album.name },
-    streamables: [
-      { id: JSON.stringify({sid: trackObj.id, quality: "low"}), quality: 2, type: "Server", title: "标准" },
-      { id: JSON.stringify({sid: trackObj.id, quality: "high"}), quality: 1, type: "Server", title: "高品质" },
-      { id: JSON.stringify({sid: trackObj.id, quality: "lossless"}), quality: 0, type: "Server", title: "无损" }
-    ]
-  });
+  // 多音质：添加多个 streamable（直接改 trackObj，避免丢字段）
+  trackObj.title = data.name;
+  trackObj.cover = data.album.cover_url;
+  trackObj.duration = data.duration;
+  trackObj.artists = [{ id: data.artist.id, name: data.artist.name }];
+  trackObj.album = { id: data.album.id, title: data.album.name };
+  trackObj.streamables = [
+    { id: JSON.stringify({sid: trackObj.id, quality: "low"}), quality: 2, type: "Server", title: "标准" },
+    { id: JSON.stringify({sid: trackObj.id, quality: "high"}), quality: 1, type: "Server", title: "高品质" },
+    { id: JSON.stringify({sid: trackObj.id, quality: "lossless"}), quality: 0, type: "Server", title: "无损" }
+  ];
+  return json.stringify(trackObj);
 }
 
 function loadStreamableMedia(streamableObj) {
@@ -961,6 +1040,8 @@ adb logcat -s ScriptEngine
 |------|---------|----------|
 | 扩展不显示在列表中 | 元数据格式错误 | 检查 `@id` 和 `@name` 是否完整 |
 | 首页空白 | `loadHomeFeed` 返回了无效 JSON | 用 `echo.log` 打印返回值检查 |
+| 首页空白、界面上无任何报错 | 脚本函数内部抛异常，错误只记录在 Logcat | Logcat 过滤 `ScriptEngine` 标签，查看 `Error in loadXxx` 日志定位 |
+| 脚本异常、数据不显示 | `http` 网络失败返回的是 `"EchoError: ..."` 字符串，直接 `json.parse` 会抛 `SyntaxError` | 使用 `http` 结果前先判断 `EchoError: ` 前缀 |
 | 播放失败 | `loadStreamableMedia` 未正确返回 | 确认返回的 URL 可访问 |
 | 搜索无效 | 未定义 `loadSearchFeed` 函数 | 添加搜索函数定义 |
 | 数据不显示 | JSON 字段名不匹配 | 对照文档检查字段名 |

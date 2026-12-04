@@ -1,5 +1,6 @@
 package dev.brahmkshatriya.echo.extensions.scripting
 
+import android.util.Log
 import dev.brahmkshatriya.echo.common.models.ExtensionType
 
 /**
@@ -20,7 +21,9 @@ data class ScriptMetadata(
             """// == Metadata ==\s*(.*?)\s*// == End Metadata ==""",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE)
         )
-        private val TAG_REGEX = Regex("""//\s*@(\w+)\s+(.*)""")
+        // [ \t]* 而非 \s+：避免值为空时跨行吞掉下一行的注释
+        private val TAG_REGEX = Regex("""//[ \t]*@(\w+)[ \t]*([^\r\n]*)""")
+        private val ID_REGEX = Regex("[A-Za-z0-9_-]+")
 
         /**
          * 从 JS 源码中解析元数据，解析失败时返回 null
@@ -35,10 +38,15 @@ data class ScriptMetadata(
             }
 
             val id = tags["id"] ?: return null
+            if (!ID_REGEX.matches(id)) return null
             val name = tags["name"] ?: return null
             val version = tags["version"] ?: "1.0.0"
-            val typeStr = tags["type"]?.uppercase() ?: ExtensionType.MISC.name
-            val type = runCatching { ExtensionType.valueOf(typeStr) }.getOrDefault(ExtensionType.MISC)
+            val typeTag = tags["type"]
+            val typeStr = typeTag?.uppercase() ?: ExtensionType.MISC.name
+            val type = runCatching { ExtensionType.valueOf(typeStr) }.getOrElse {
+                if (typeTag != null) Log.w("ScriptMetadata", "Invalid @type '$typeTag', fallback to MISC")
+                ExtensionType.MISC
+            }
             val author = tags["author"] ?: ""
             val description = tags["description"] ?: ""
             val icon = tags["icon"]

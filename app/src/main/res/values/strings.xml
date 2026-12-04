@@ -456,6 +456,9 @@
     <string name="delete_script">Delete Script</string>
     <string name="delete_script_confirm">Are you sure you want to delete this script?</string>
     <string name="script_saved">Script saved</string>
+    <string name="script_save_failed">Failed to save script</string>
+    <string name="script_load_failed">Failed to load script</string>
+    <string name="script_create_failed">Script already exists or creation failed</string>
     <string name="script_created">Script created</string>
     <string name="script_deleted">Script deleted</string>
     <string name="unsaved_changes">Unsaved Changes</string>
