@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.ProgressBar
 import androidx.annotation.OptIn
+import android.content.pm.ActivityInfo
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
@@ -114,6 +115,7 @@ class PlayerFragment : Fragment() {
         configureColors()
         configurePlayerControls()
         configureBackgroundPlayerView()
+        configureFullscreenButton(binding)
     }
 
     private val collapseHeight by lazy {
@@ -615,6 +617,7 @@ class PlayerFragment : Fragment() {
     private fun applyVideoVisibility(visible: Boolean) {
         binding?.playerView?.isVisible = visible
         binding?.bgImage?.isVisible = !visible
+        binding?.fullscreenButton?.isVisible = visible
         if (requireContext().isLandscape()) return
         binding?.playerControls?.trackCoverPlaceHolder?.isVisible = visible
         adapter.updatePlayerVisibility(visible)
@@ -649,6 +652,41 @@ class PlayerFragment : Fragment() {
             false
         }
         applyVideoVisibility(visible)
+    }
+
+    private fun configureFullscreenButton(binding: FragmentPlayerBinding) {
+        binding.fullscreenButton.setOnClickListener {
+            val activity = requireActivity()
+            val isFullscreen = activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (isFullscreen) {
+                exitFullscreen(activity, binding)
+            } else {
+                enterFullscreen(activity, binding)
+            }
+        }
+
+        // 返回键 / 手势收起播放器时，若仍处于全屏横屏，恢复竖屏
+        observe(uiViewModel.playerSheetState) { state ->
+            if (state != STATE_EXPANDED) {
+                val activity = requireActivity()
+                if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                    exitFullscreen(activity, binding)
+                }
+            }
+        }
+    }
+
+    private fun enterFullscreen(activity: android.app.Activity, binding: FragmentPlayerBinding) {
+        uiViewModel.changePlayerState(STATE_EXPANDED)
+        uiViewModel.changeBgVisible(true)
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity.hideSystemUi(true)
+    }
+
+    private fun exitFullscreen(activity: android.app.Activity, binding: FragmentPlayerBinding) {
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        uiViewModel.changeBgVisible(false)
+        activity.hideSystemUi(false)
     }
 
     @OptIn(UnstableApi::class)

@@ -49,6 +49,7 @@
     <string name="unknown">Unknown</string>
     <string name="like">Like</string>
     <string name="unlike">Unlike</string>
+    <string name="fullscreen">Fullscreen</string>
     <string name="repeat_one">Repeat One</string>
     <string name="repeat_off">Repeat Off</string>
     <string name="repeat_all">Repeat All</string>

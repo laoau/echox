@@ -33,6 +33,20 @@
             android:id="@+id/bgPanel"
             layout="@layout/item_click_panels" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/fullscreen_button"
+            style="?attr/materialIconButtonStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="8dp"
+            android:background="@drawable/ripple_60dp"
+            android:contentDescription="@string/fullscreen"
+            android:visibility="gone"
+            app:icon="@drawable/ic_fullscreen"
+            app:iconSize="28dp"
+            app:iconTint="#FFFFFF" />
+
     </FrameLayout>
 
     <FrameLayout
