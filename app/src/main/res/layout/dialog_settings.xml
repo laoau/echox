@@ -199,60 +199,6 @@
                     style="@style/SideBarButton"
                     android:text="@string/language_x"
                     app:icon="@drawable/ic_translate" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/wiki"
-                    style="@style/SideBarButton"
-                    android:text="@string/guide"
-                    app:icon="@drawable/ic_info" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/contributors"
-                    style="@style/SideBarButton"
-                    android:text="@string/contributors"
-                    app:icon="@drawable/ic_person" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/donate"
-                    style="@style/SideBarButton"
-                    android:backgroundTint="?colorSecondary"
-                    android:text="@string/donate"
-                    android:textColor="?colorOnSecondary"
-                    app:icon="@drawable/ic_heart_filled_40dp"
-                    app:iconTint="?colorOnSecondary" />
-            </com.google.android.material.button.MaterialButtonGroup>
-
-
-            <com.google.android.material.button.MaterialButtonGroup
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="center"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:spacing="0dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/discord"
-                    style="@style/IconButtonTonalBig"
-                    android:contentDescription="Discord"
-                    app:icon="@drawable/ic_discord"
-                    tools:ignore="HardcodedText" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/github"
-                    style="@style/IconButtonTonalBig"
-                    android:contentDescription="Github"
-                    app:icon="@drawable/ic_github"
-                    tools:ignore="HardcodedText" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/telegram"
-                    style="@style/IconButtonTonalBig"
-                    android:contentDescription="Telegram"
-                    app:icon="@drawable/ic_telegram"
-                    tools:ignore="HardcodedText" />
-
             </com.google.android.material.button.MaterialButtonGroup>
 
             <TextView

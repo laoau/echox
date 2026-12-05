@@ -12,6 +12,7 @@ import dev.brahmkshatriya.echo.ui.download.DownloadViewModel
 import dev.brahmkshatriya.echo.ui.extensions.ExtensionInfoViewModel
 import dev.brahmkshatriya.echo.ui.extensions.ExtensionsViewModel
 import dev.brahmkshatriya.echo.ui.extensions.add.AddViewModel
+import dev.brahmkshatriya.echo.ui.extensions.repo.ExtensionRepoViewModel
 import dev.brahmkshatriya.echo.ui.extensions.login.LoginUserListViewModel
 import dev.brahmkshatriya.echo.ui.extensions.login.LoginViewModel
 import dev.brahmkshatriya.echo.ui.feed.FeedViewModel
@@ -69,6 +70,7 @@ object DI {
         viewModelOf(::ExtensionInfoViewModel)
         viewModelOf(::LoginUserListViewModel)
         viewModelOf(::AddViewModel)
+        viewModelOf(::ExtensionRepoViewModel)
         viewModelOf(::LoginViewModel)
 
         viewModelOf(::FeedViewModel)

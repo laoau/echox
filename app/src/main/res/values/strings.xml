@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name" translatable="false">Echo</string>
-    <string name="app_github_repo" translatable="false">brahmkshatriya/echo</string>
+    <string name="app_github_repo" translatable="false">laoau/echo</string>
     <string name="okay">Okay</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
@@ -156,6 +156,12 @@
     <string name="link_or_code">Link or Code</string>
     <string name="list_is_empty">List is empty</string>
     <string name="extension_installed">%1$s (Installed)</string>
+    <string name="installed">Installed</string>
+    <string name="extension_repository">Extension Repository</string>
+    <string name="extension_repository_url">Repository URL</string>
+    <string name="extension_repository_url_summary">Full URL to the repo.json of your extension repository</string>
+    <string name="browse_extension_repository">Browse Repository</string>
+    <string name="browse_extension_repository_summary">See the extensions inside the repository and install them</string>
     <string name="add_extensions">Add Extensions</string>
     <string name="invalid_extension_list">Invalid extensions list</string>
     <string name="checking_for_updates">Checking for updates</string>

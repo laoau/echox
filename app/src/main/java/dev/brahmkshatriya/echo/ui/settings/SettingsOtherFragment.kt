@@ -7,11 +7,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.preference.PreferenceFragmentCompat
 import dev.brahmkshatriya.echo.R
 import dev.brahmkshatriya.echo.common.models.ImageHolder.Companion.toResourceImageHolder
+import dev.brahmkshatriya.echo.ui.common.FragmentUtils.openFragment
 import dev.brahmkshatriya.echo.ui.extensions.ExtensionsViewModel
+import dev.brahmkshatriya.echo.ui.extensions.repo.ExtensionRepoFragment
 import dev.brahmkshatriya.echo.utils.ContextUtils.SETTINGS_NAME
+import dev.brahmkshatriya.echo.utils.ExtensionRepo
 import dev.brahmkshatriya.echo.utils.PermsUtils.registerActivityResultLauncher
 import dev.brahmkshatriya.echo.utils.exportSettings
 import dev.brahmkshatriya.echo.utils.importSettings
+import dev.brahmkshatriya.echo.utils.ui.prefs.MaterialTextInputPreference
 import dev.brahmkshatriya.echo.utils.ui.prefs.SwitchLongClickPreference
 import dev.brahmkshatriya.echo.utils.ui.prefs.TransitionPreference
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
@@ -46,6 +50,29 @@ class SettingsOtherFragment : BaseSettingsFragment() {
                 setOnLongClickListener {
                     val viewModel by activityViewModel<ExtensionsViewModel>()
                     viewModel.update(requireActivity(), true)
+                }
+            }
+
+            MaterialTextInputPreference(context).apply {
+                key = ExtensionRepo.KEY_URL
+                title = getString(R.string.extension_repository_url)
+                summary = getString(R.string.extension_repository_url_summary)
+                layoutResource = R.layout.preference
+                isIconSpaceReserved = false
+                dialogTitle = title
+                screen.addPreference(this)
+            }
+
+            TransitionPreference(context).apply {
+                key = "browse_extension_repository"
+                title = getString(R.string.browse_extension_repository)
+                summary = getString(R.string.browse_extension_repository_summary)
+                layoutResource = R.layout.preference
+                isIconSpaceReserved = false
+                screen.addPreference(this)
+                setOnPreferenceClickListener {
+                    requireActivity().openFragment<ExtensionRepoFragment>()
+                    true
                 }
             }
 
