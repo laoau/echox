@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 屏幕底层：淡蓝竖渐变，避免上层渐变透明处露出死板的纯色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="270"
+        android:endColor="@color/aurora_peak"
+        android:startColor="@color/aurora_sky"
+        android:type="linear" />
+</shape>

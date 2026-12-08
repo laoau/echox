@@ -16,6 +16,7 @@
         android:id="@+id/navHostFragment"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?echoBackground"
         tools:layout="@layout/fragment_home" />
 
     <androidx.fragment.app.FragmentContainerView

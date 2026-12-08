@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 左上到右下的薄荷/粉侧光，叠在 base 上形成大气渐变 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="315"
+        android:centerColor="@color/aurora_mint"
+        android:endColor="@color/aurora_pink"
+        android:startColor="@color/aurora_sky2"
+        android:type="linear" />
+</shape>

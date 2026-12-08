@@ -7,4 +7,9 @@
     <dimen name="nav_height">@dimen/collapsed_cover_size</dimen>
     <dimen name="player_info_peek_height">@dimen/nav_height</dimen>
     <dimen name="player_more_top_margin">78dp</dimen>
+    <dimen name="glass_corner">24dp</dimen>
+    <dimen name="glass_corner_small">16dp</dimen>
+    <dimen name="aurora_screen_padding">20dp</dimen>
+    <dimen name="floating_nav_margin">12dp</dimen>
+    <dimen name="floating_nav_bottom_gap">12dp</dimen>
 </resources>

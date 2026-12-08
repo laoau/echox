@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <color name="aurora_sky">#12121A</color>
+    <color name="aurora_sky2">#171A24</color>
+    <color name="aurora_mint">#12202A</color>
+    <color name="aurora_pink">#231826</color>
+    <color name="aurora_peak">#1D1A2E</color>
+
+    <color name="glass_fill">#26FFFFFF</color>
+    <color name="glass_stroke">#3DFFFFFF</color>
+    <color name="glass_fill_strong">#3AFFFFFF</color>
+
+    <color name="ink_primary">#F2F2F5</color>
+    <color name="ink_secondary">#A8A8B0</color>
+    <color name="accent">#8E85F7</color>
+    <color name="accent_soft">#5348B8</color>
+
+</resources>

@@ -6,6 +6,8 @@
     android:layout_height="match_parent"
     tools:context="dev.brahmkshatriya.echo.ui.main.HomeFragment">
 
+    <include layout="@layout/view_aurora_background" />
+
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeRefresh"
         android:layout_width="match_parent"
@@ -29,7 +31,7 @@
         android:id="@+id/appBarOutline"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?navBackground"
+        android:background="@drawable/bg_glass_nav"
         android:paddingTop="12dp">
 
         <View
@@ -51,7 +53,7 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/quickSearchRecyclerView"
-            android:background="?echoBackground"
+            android:background="@android:color/transparent"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"

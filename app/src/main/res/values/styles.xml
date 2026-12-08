@@ -44,6 +44,15 @@
         <item name="cardBackgroundColor">?echoBackground</item>
     </style>
 
+    <!-- 液态玻璃卡片：浅色为半透明白磨砂，深色为低透明高光 -->
+    <style name="GlassCardView">
+        <item name="cardCornerRadius">@dimen/glass_corner</item>
+        <item name="cardElevation">0dp</item>
+        <item name="cardBackgroundColor">@color/glass_fill</item>
+        <item name="strokeColor">@color/glass_stroke</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
     <style name="EchoAppBarLayout" parent="Widget.Material3.AppBarLayout">
         <item name="android:background">?navBackground</item>
         <item name="liftOnScrollColor">@android:color/transparent</item>
@@ -73,6 +82,8 @@
 
     <style name="NavView" parent="Widget.Material3.BottomNavigationView">
         <item name="backgroundTint">?attr/navBackground</item>
+        <item name="android:background">@drawable/bg_glass_nav</item>
+        <item name="android:elevation">0dp</item>
         <item name="itemActiveIndicatorStyle">@style/BottomNavbarActiveIndicator</item>
         <item name="itemTextAppearanceActiveBoldEnabled">false</item>
         <item name="itemTextAppearanceActive">@style/TextAppearance.Material3.BodySmall</item>

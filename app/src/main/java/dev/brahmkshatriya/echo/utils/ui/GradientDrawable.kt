@@ -13,6 +13,7 @@ import android.graphics.drawable.PaintDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
 import android.view.View
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toBitmap
@@ -23,6 +24,25 @@ import dev.brahmkshatriya.echo.utils.image.BlurTransformation.Companion.blurred
 import dev.brahmkshatriya.echo.utils.ui.UiUtils.isRTL
 
 object GradientDrawable {
+
+    /** 悬浮玻璃胶囊导航：圆角矩形磨砂面 + 细描边，替代贴底渐变。 */
+    fun applyFloatingGlass(
+        view: View,
+        corner: Float,
+        inset: Int,
+    ) {
+        val fill = ContextCompat.getColor(view.context, R.color.glass_fill)
+        val stroke = ContextCompat.getColor(view.context, R.color.glass_stroke)
+        val shape = android.graphics.drawable.GradientDrawable().apply {
+            setShape(android.graphics.drawable.GradientDrawable.RECTANGLE)
+            setCornerRadius(corner)
+            setColor(fill)
+            setStroke((view.resources.displayMetrics.density * 1f).toInt(), stroke)
+            setPadding(inset, 0, inset, 0)
+        }
+        view.background = shape
+    }
+
     fun applyNav(
         view: View,
         isRail: Boolean,

@@ -351,11 +351,27 @@ class UiViewModel(
             navView: NavigationBarView
         ) {
             val isRail = navView is NavigationRailView
+            // 悬浮胶囊导航：贴上圆角玻璃背景，并让出底部留白和系统手势栏
+            val res = navView.resources
+            val corner = res.getDimension(R.dimen.glass_corner_small)
+            val sideMargin = res.getDimension(R.dimen.floating_nav_margin).toInt()
+            // 胶囊不贴底：始终让出手势栏，并额外抬高一点呼吸感
+            val navBottomMargin = res.getDimension(R.dimen.floating_nav_bottom_gap).toInt()
+            if (!isRail) {
+                navView.updateLayoutParams<MarginLayoutParams> {
+                    marginStart = sideMargin
+                    marginEnd = sideMargin
+                    bottomMargin = navBottomMargin
+                }
+                GradientDrawable.applyFloatingGlass(
+                    navView, corner, sideMargin
+                )
+            }
             ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
                 uiViewModel.setSystemInsets(this, insets)
                 val navBarSize = uiViewModel.systemInsets.value.bottom
                 val full = getSettings().getBoolean(NAVBAR_GRADIENT, true)
-                GradientDrawable.applyNav(navView, isRail, navBarSize, !full)
+                if (isRail) GradientDrawable.applyNav(navView, isRail, navBarSize, !full)
                 insets
             }
 
@@ -378,15 +394,22 @@ class UiViewModel(
                 val insets =
                     uiViewModel.setPlayerNavViewInsets(this, isMainFragment, isRail)
                 val isPlayerCollapsed = uiViewModel.playerSheetState.value != STATE_EXPANDED
+                val visible = isMainFragment && isPlayerCollapsed
+                val systemInset = uiViewModel.systemInsets.value.bottom
+                // 可见：手势栏 + 呼吸间隙；隐藏：下移自身高度（含初始 margin）确保完全出屏
+                val shownMargin = systemInset + navBottomMargin
                 navView.animateTranslation(isRail, isMainFragment, isPlayerCollapsed, animate) {
                     uiViewModel.setNavInsets(insets)
-                    if (isPlayerCollapsed) navView.updateLayoutParams<MarginLayoutParams> {
-                        bottomMargin = -it.toInt()
+                    if (!isRail) navView.updateLayoutParams<MarginLayoutParams> {
+                        // act = 导航尺寸（隐藏时即 nav.height），据此下移保证完全出屏
+                        bottomMargin =
+                            if (visible) shownMargin else -(it.toInt() + shownMargin)
                     }
                 }
             }
 
             animateNav(false)
+            observe(uiViewModel.systemInsets) { animateNav(true) }
             supportFragmentManager.addOnBackStackChangedListener {
                 val current = supportFragmentManager.findFragmentById(R.id.navHostFragment)
                 val isMain = current is MainFragment
