@@ -8,7 +8,9 @@ plugins {
     alias(libs.plugins.crashlytics) apply false
 }
 
-val hasGoogleServices = file("google-services.json").exists()
+// 空文件也会被 exists() 算作存在，导致 Firebase gms 插件解析空 JSON 失败
+val hasGoogleServices = file("google-services.json")
+    .takeIf { it.exists() && it.length() > 0 } != null
 val gitHash = try {
     val headFile = rootProject.file(".git/HEAD")
     val content = headFile.readText().trim()
@@ -20,7 +22,15 @@ val gitHash = try {
 } catch (e: Exception) {
     "0000000"
 }
-val gitCount = 1
+// versionCode 必须递增才能覆盖安装：优先取 CI 传入的 tag 末尾数字，其次本地提交数
+val gitCount = System.getenv("ECHO_VERSION_CODE")?.trim()?.toIntOrNull()
+    ?: try {
+        providers.exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+        }.standardOutput.asText.get().trim().toInt()
+    } catch (e: Exception) {
+        1
+    }
 val version = "3.0.$gitCount"
 
 android {
