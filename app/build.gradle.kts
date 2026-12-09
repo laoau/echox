@@ -35,8 +35,9 @@ val version = "3.0.$gitCount"
 
 android {
     namespace = "dev.brahmkshatriya.echo"
-    // 37: IDE 注入的 acslogger.aar 按 API 37 编译，低于它 checkDebugAarMetadata 会失败
-    compileSdk = 37
+    // 本地 IDE 注入的 acslogger.aar 按 API 37 编译，低于它 checkDebugAarMetadata 会失败；
+    // 云编译没有该 aar，而官方 SDK 源尚未发布 android-37，因此 CI 传 36
+    compileSdk = System.getenv("ECHO_COMPILE_SDK")?.toIntOrNull() ?: 37
 
     defaultConfig {
         applicationId = "dev.brahmkshatriya.echo"

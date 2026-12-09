@@ -28,13 +28,13 @@ jobs:
           java-version: 17
           cache: 'gradle'
 
-      # compileSdk 37 超出 AGP 8.12.2 的测试范围，runner 预装 SDK 里没有 android-37
-      - name: Install Android SDK 37
+      # 官方 SDK 源尚未发布 android-37，云编译用 36（无 acslogger.aar，不依赖 37）
+      - name: Install Android SDK 36
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-            "platforms;android-37" \
-            "build-tools;37.0.0"
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
       - name: Cook KeyStore
         env:
@@ -57,6 +57,7 @@ jobs:
       - name: Build with Gradle
         env:
           PASSWORD: ${{ secrets.PASSWORD }}
+          ECHO_COMPILE_SDK: 36
         run: |
           # versionCode 必须递增，否则新 APK 无法覆盖安装；tag 末尾数字即版本号
           VCODE="$(echo "${{ env.VERSION }}" | grep -oE '[0-9]+$' || true)"
