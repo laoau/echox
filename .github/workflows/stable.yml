@@ -12,6 +12,9 @@ jobs:
     env:
       VERSION: ${{ github.ref_name }}
       COMMIT: $( sed -E "s/(.*) <.*@.*>/\\1/g;t" <<< "${{ github.event.head_commit.message }}" | jq -Rsa . | tail -c +2 | head -c -2 )
+      HAS_GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_B64 != '' }}
+      HAS_DISCORD: ${{ secrets.DISCORD_RELEASE_WEBHOOK != '' }}
+      HAS_TELEGRAM: ${{ secrets.TELEGRAM_BOT_ID != '' }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -45,7 +48,7 @@ jobs:
 
       # 空 secret 会造出空文件，而 build.gradle.kts 用 exists() 判断，空文件也算存在导致 gms 解析失败
       - name: Cook Google Services
-        if: ${{ secrets.GOOGLE_SERVICES_B64 != '' }}
+        if: env.HAS_GOOGLE_SERVICES == 'true'
         run: echo "${{ secrets.GOOGLE_SERVICES_B64 }}" | base64 -d > app/google-services.json
 
       - name: Make gradlew executable
@@ -83,7 +86,7 @@ jobs:
           files: app/build/${{ env.VERSION }}.apk
 
       - name: Upload APK to Discord
-        if: ${{ secrets.DISCORD_RELEASE_WEBHOOK != '' }}
+        if: env.HAS_DISCORD == 'true'
         shell: bash
         env:
           WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
@@ -94,7 +97,7 @@ jobs:
           ${{ env.WEBHOOK }}
 
       - name: Upload APK to Telegram
-        if: ${{ secrets.TELEGRAM_BOT_ID != '' }}
+        if: env.HAS_TELEGRAM == 'true'
         shell: bash
         env:
           BOT_ID: ${{ secrets.TELEGRAM_BOT_ID }}
