@@ -29,7 +29,6 @@ import dev.brahmkshatriya.echo.ui.media.MediaFragment
 import dev.brahmkshatriya.echo.ui.media.MediaViewModel
 import dev.brahmkshatriya.echo.ui.media.more.MoreButton.Companion.button
 import dev.brahmkshatriya.echo.ui.player.PlayerViewModel
-import dev.brahmkshatriya.echo.ui.player.audiofx.AudioEffectsBottomSheet
 import dev.brahmkshatriya.echo.ui.player.more.lyrics.LyricsItemAdapter
 import dev.brahmkshatriya.echo.ui.player.quality.QualitySelectionBottomSheet
 import dev.brahmkshatriya.echo.ui.player.sleep.SleepTimerBottomSheet
@@ -145,9 +144,6 @@ class MediaMoreBottomSheet : BottomSheetDialogFragment(R.layout.dialog_media_mor
             getItemButtons(state?.item ?: item)
 
     private fun getPlayerButtons() = if (fromPlayer) listOf(
-        button("audio_fx", R.string.audio_fx, R.drawable.ic_equalizer) {
-            AudioEffectsBottomSheet().show(parentFragmentManager, null)
-        },
         button("sleep_timer", R.string.sleep_timer, R.drawable.ic_snooze) {
             SleepTimerBottomSheet().show(parentFragmentManager, null)
         },

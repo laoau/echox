@@ -23,14 +23,12 @@ val gitHash = try {
     "0000000"
 }
 // versionCode 必须递增才能覆盖安装：优先取 CI 传入的 tag 末尾数字，其次本地提交数
+// 配置阶段不能启动外部进程（Gradle 9 配置缓存直接判失败），
+// 所以不调 git，改为读手动维护的文本文件：发版前改 app/version-code.txt。
 val gitCount = System.getenv("ECHO_VERSION_CODE")?.trim()?.toIntOrNull()
-    ?: try {
-        providers.exec {
-            commandLine("git", "rev-list", "--count", "HEAD")
-        }.standardOutput.asText.get().trim().toInt()
-    } catch (e: Exception) {
-        1
-    }
+    ?: file("version-code.txt").takeIf { it.exists() }
+        ?.readText()?.trim()?.toIntOrNull()
+    ?: 1
 val version = "3.0.$gitCount"
 
 android {
@@ -45,6 +43,12 @@ android {
         targetSdk = 36
         versionCode = gitCount
         versionName = "v${version}_$gitHash($gitCount)"
+        ndk {
+            // 只编本机 ABI（aarch64 = arm64-v8a）：libjamesdsp 85 个 C 文件
+            // 每多一个架构就多一份内存峰值，手机上只跑 arm64，其余全裁掉
+            abiFilters.clear()
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {
@@ -53,6 +57,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
             )
         }
         create("nightly") {
@@ -68,6 +73,14 @@ android {
     buildFeatures {
         buildConfig = true
         viewBinding = true
+    }
+
+    // HiFi 音质处理：libjamesdsp + JNI 桥（app/src/main/cpp/）
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
     }
 
     androidResources {

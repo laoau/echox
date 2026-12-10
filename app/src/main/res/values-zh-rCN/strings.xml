@@ -370,4 +370,32 @@
     <string name="scroll_bar_summary">侧面的滚动条可加快访问速度（可能会有故障）</string>
     <string name="colors">颜色</string>
     <string name="currently_playing">当前播放</string>
+    <!-- HiFi / JamesDSP -->
+    <string name="hifi_preset_desc">为耳机与音箱调校的目标曲线</string>
+    <string name="hifi_curve_label">实际响应曲线</string>
+    <string name="hifi_output">输出</string>
+    <string name="hifi_gain_desc">在均衡之后生效，限幅器会防止削波。</string>
+    <string name="hifi_eq">HiFi 均衡器</string>
+    <string name="crossfeed">交叉馈送</string>
+    <string name="crossfeed_desc">混合左右声道，耳机听感更接近音箱</string>
+    <string name="eq_preset_studio">平直监听</string>
+    <string name="eq_preset_harman_ie">哈曼入耳</string>
+    <string name="eq_preset_harman_oe">哈曼头戴</string>
+    <string name="eq_preset_diffuse">扩散场</string>
+    <string name="eq_preset_vocal">人声</string>
+    <string name="eq_preset_bass">低频</string>
+    <string name="eq_preset_warm">暖声</string>
+    <string name="eq_preset_bright">亮声</string>
+    <string name="eq_preset_loudness">等响补偿</string>
+    <string name="eq_preset_treble_cut">高频削减</string>
+    <string name="hifi_preset">预设</string>
+    <string name="hifi_bands">频段微调</string>
+    <string name="hifi_bands_desc">在预设曲线之上叠加的偏移，8 段覆盖 20Hz–20kHz。</string>
+    <string name="hifi_pre_gain">前置增益</string>
+    <string name="hifi_crossfeed_level">交叉馈送强度</string>
+    <string name="hifi_crossfeed_mode">交叉馈送模式</string>
+    <string name="hifi_reset_all">全部重置</string>
+    <string name="crossfeed_mode_cmoy">CMOY</string>
+    <string name="crossfeed_mode_jmeier">JMEIER</string>
+
 </resources>

@@ -9,3 +9,9 @@
 .cxx
 local.properties
 .kotlin
+
+# 本地产物 / 工具输出，不入库
+/.aicode
+/.acside
+/echo-native-extension
+/echo-acside-extension.tar.gz

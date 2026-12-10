@@ -1,6 +1,7 @@
 package dev.brahmkshatriya.echo.ui.player.audiofx
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.media.audiofx.AudioEffect
@@ -26,6 +27,7 @@ import dev.brahmkshatriya.echo.playback.listener.EffectsListener.Companion.delet
 import dev.brahmkshatriya.echo.playback.listener.EffectsListener.Companion.getFxPrefs
 import dev.brahmkshatriya.echo.playback.listener.EffectsListener.Companion.globalFx
 import dev.brahmkshatriya.echo.playback.listener.EffectsListener.Companion.speedRange
+import dev.brahmkshatriya.echo.playback.renderer.JamesDsp
 import dev.brahmkshatriya.echo.ui.player.PlayerViewModel
 import dev.brahmkshatriya.echo.utils.ContextUtils.observe
 import dev.brahmkshatriya.echo.utils.PermsUtils.registerActivityResultLauncher
@@ -51,6 +53,11 @@ class AudioEffectsBottomSheet : BottomSheetDialogFragment() {
         val viewModel by activityViewModel<PlayerViewModel>()
         var mediaId: String? = null
 
+        fun openHifi() {
+            if (parentFragmentManager.findFragmentByTag(HifiDspBottomSheet.TAG) != null) return
+            HifiDspBottomSheet().show(parentFragmentManager, HifiDspBottomSheet.TAG)
+        }
+
         fun bind() {
             val settings = requireContext().globalFx()
             settings.edit {
@@ -60,8 +67,15 @@ class AudioEffectsBottomSheet : BottomSheetDialogFragment() {
             binding.audioFxDescription.isVisible = mediaId != null
             val mediaSettings =
                 requireContext().getFxPrefs(settings, mediaId?.hashCode()) ?: settings
-            binding.audioFxFragment.bind(mediaSettings) { onEqualizerClicked() }
+            binding.audioFxFragment.bind(
+                mediaSettings, requireContext(),
+                onEqualizerClicked = { onEqualizerClicked() },
+                onHiFiClicked = { openHifi() }
+            )
         }
+        parentFragmentManager.setFragmentResultListener(
+            HifiDspBottomSheet.RESULT, viewLifecycleOwner
+        ) { _, _ -> bind() }
         observe(viewModel.playerState.current) {
             mediaId = it?.mediaItem?.mediaId
             bind()
@@ -85,7 +99,10 @@ class AudioEffectsBottomSheet : BottomSheetDialogFragment() {
     companion object {
         @SuppressLint("SetTextI18n")
         fun FragmentAudioFxBinding.bind(
-            settings: SharedPreferences, onEqualizerClicked: () -> Unit
+            settings: SharedPreferences,
+            context: Context,
+            onEqualizerClicked: () -> Unit,
+            onHiFiClicked: () -> Unit
         ) {
             val speed = settings.getInt(PLAYBACK_SPEED, speedRange.indexOf(1f))
             val adapter = RulerAdapter(object : RulerAdapter.Listener<Int> {
@@ -111,6 +128,21 @@ class AudioEffectsBottomSheet : BottomSheetDialogFragment() {
                 settings.edit { putInt(BASS_BOOST, value.toInt()) }
             }
             equalizer.setOnClickListener { onEqualizerClicked() }
+
+            // HiFi JamesDSP：全局 EQ/增益/交叉馈送（独立于 per-media 设置），详情进面板调
+            var dsp = JamesDsp.readPrefs(context)
+            hiFiEqValue.text = JamesDsp.summaryOf(context, dsp)
+            hiFiEq.setOnClickListener { onHiFiClicked() }
+            // 先摘掉旧监听再回填，否则重复 bind 时回填会触发上一次的监听写回旧配置
+            crossfeedSwitch.setOnCheckedChangeListener(null)
+            crossfeedSwitch.isChecked = dsp.crossfeed
+            crossfeed.setOnClickListener {
+                crossfeedSwitch.isChecked = !crossfeedSwitch.isChecked
+            }
+            crossfeedSwitch.setOnCheckedChangeListener { _, isChecked ->
+                dsp = dsp.copy(crossfeed = isChecked)
+                JamesDsp.writePrefs(context, dsp)
+            }
         }
 
         private fun openEqualizer(activity: ComponentActivity, sessionId: Int) {

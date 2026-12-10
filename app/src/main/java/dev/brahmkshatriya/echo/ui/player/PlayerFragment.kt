@@ -60,6 +60,7 @@ import dev.brahmkshatriya.echo.ui.common.FragmentUtils.openFragment
 import dev.brahmkshatriya.echo.ui.common.UiViewModel
 import dev.brahmkshatriya.echo.ui.common.UiViewModel.Companion.applyHorizontalInsets
 import dev.brahmkshatriya.echo.ui.common.UiViewModel.Companion.applyInsets
+import dev.brahmkshatriya.echo.ui.player.audiofx.AudioEffectsBottomSheet
 import dev.brahmkshatriya.echo.ui.common.UiViewModel.Companion.isFinalState
 import dev.brahmkshatriya.echo.ui.common.UiViewModel.Companion.setupPlayerMoreBehavior
 import dev.brahmkshatriya.echo.ui.media.MediaFragment
@@ -339,6 +340,9 @@ class PlayerFragment : Fragment() {
         }
 
         val binding = binding!!
+        binding.playerControls.audioFx.setOnClickListener {
+            AudioEffectsBottomSheet().show(parentFragmentManager, null)
+        }
         binding.playerControls.trackHeart.addOnCheckedStateChangedListener(likeListener)
         observe(viewModel.playerState.current) {
             uiViewModel.run {

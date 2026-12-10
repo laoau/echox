@@ -25,8 +25,10 @@ class RenderersFactory(
             256,
         )
 
-        DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
+        JamesDspSink(
+            context,
+            DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(true) // HiFi：允许高解析输入以 float 输出
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessorChain(
                 DefaultAudioSink.DefaultAudioProcessorChain(
@@ -34,5 +36,6 @@ class RenderersFactory(
                 )
             )
             .build()
+        )
     }
 }

@@ -15,6 +15,7 @@ import dev.brahmkshatriya.echo.ui.common.UiViewModel.Companion.applyContentInset
 import dev.brahmkshatriya.echo.ui.common.UiViewModel.Companion.applyInsets
 import dev.brahmkshatriya.echo.ui.extensions.login.LoginFragment.Companion.bind
 import dev.brahmkshatriya.echo.ui.player.audiofx.AudioEffectsBottomSheet.Companion.bind
+import dev.brahmkshatriya.echo.ui.player.audiofx.HifiDspBottomSheet
 import dev.brahmkshatriya.echo.ui.player.audiofx.AudioEffectsBottomSheet.Companion.onEqualizerClicked
 import dev.brahmkshatriya.echo.utils.ui.AutoClearedValue.Companion.autoCleared
 import dev.brahmkshatriya.echo.utils.ui.FastScrollerHelper
@@ -60,10 +61,22 @@ class AudioEffectsFragment : Fragment() {
             return binding.root
         }
 
-        fun bind() = binding.bind(requireContext().globalFx()) { onEqualizerClicked() }
+        fun bind() = requireContext().let { ctx ->
+            binding.bind(
+                ctx.globalFx(), ctx,
+                onEqualizerClicked = { onEqualizerClicked() },
+                onHiFiClicked = {
+                    if (parentFragmentManager.findFragmentByTag(HifiDspBottomSheet.TAG) == null)
+                        HifiDspBottomSheet().show(parentFragmentManager, HifiDspBottomSheet.TAG)
+                }
+            )
+        }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             bind()
+            parentFragmentManager.setFragmentResultListener(
+                HifiDspBottomSheet.RESULT, viewLifecycleOwner
+            ) { _, _ -> bind() }
             binding.root.apply {
                 clipToPadding = false
                 applyInsets { applyContentInsets(it) }

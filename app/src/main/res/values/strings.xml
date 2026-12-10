@@ -471,4 +471,32 @@
     <string name="unsaved_changes">Unsaved Changes</string>
     <string name="unsaved_changes_message">You have unsaved changes. Do you want to save before leaving?</string>
     <string name="discard">Discard</string>
+    <!-- HiFi / JamesDSP -->
+    <string name="hifi_preset_desc">Target curves tuned for headphones and speakers</string>
+    <string name="hifi_curve_label">Resulting response</string>
+    <string name="hifi_output">Output</string>
+    <string name="hifi_gain_desc">Applied after EQ. The limiter prevents clipping.</string>
+    <string name="hifi_eq">HiFi equalizer</string>
+    <string name="crossfeed">Crossfeed</string>
+    <string name="crossfeed_desc">Blends left and right channels for a natural headphone soundstage</string>
+    <string name="eq_preset_studio">Studio flat</string>
+    <string name="eq_preset_harman_ie">Harman IE</string>
+    <string name="eq_preset_harman_oe">Harman OE</string>
+    <string name="eq_preset_diffuse">Diffuse field</string>
+    <string name="eq_preset_vocal">Vocal</string>
+    <string name="eq_preset_bass">Bass</string>
+    <string name="eq_preset_warm">Warm</string>
+    <string name="eq_preset_bright">Bright</string>
+    <string name="eq_preset_loudness">Loudness</string>
+    <string name="eq_preset_treble_cut">Treble cut</string>
+    <string name="hifi_preset">Preset</string>
+    <string name="hifi_bands">Band trim</string>
+    <string name="hifi_bands_desc">Offsets added on top of the preset curve, 8 bands covering 20Hz–20kHz.</string>
+    <string name="hifi_pre_gain">Pre gain</string>
+    <string name="hifi_crossfeed_level">Crossfeed amount</string>
+    <string name="hifi_crossfeed_mode">Crossfeed model</string>
+    <string name="hifi_reset_all">Reset all</string>
+    <string name="crossfeed_mode_cmoy">CMOY</string>
+    <string name="crossfeed_mode_jmeier">JMEIER</string>
+
 </resources>
